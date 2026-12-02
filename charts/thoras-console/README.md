@@ -1113,7 +1113,7 @@ kubectl delete pvc data-thoras-console-db-0 -n thoras-console
 
 | Key                             | Type   | Default                                          | Description                                                |
 | ------------------------------- | ------ | ------------------------------------------------ | ---------------------------------------------------------- |
-| consoleVersion                  | String | 4.134.0                                          | Image tag for the console components. Defaults to the release this chart version ships with |
+| consoleVersion                  | String | 4.135.0                                          | Image tag for the console components. Defaults to the release this chart version ships with |
 | imageCredentials.registry       | String | us-east4-docker.pkg.dev/thoras-registry/platform | Container registry name                                    |
 | imageCredentials.username       | String | \_json_key_base64                                | Container registry username                                |
 | imageCredentials.password       | String | ""                                               | License key. Mutually exclusive with secretRef             |
