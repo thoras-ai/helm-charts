@@ -240,6 +240,30 @@ tests:
       - equal:
           path: spec.template.spec.containers[0].env[?(@.name == 'SERVICE_REQUEST_TIMEOUT')].value
           value: "30s"
+  - it: Accepts a combined-unit requestTimeout
+    set:
+      thorasApiServerV2:
+        requestTimeout: "1h30m"
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].env[?(@.name == 'SERVICE_REQUEST_TIMEOUT')].value
+          value: "1h30m"
+  - it: Accepts a requestTimeout of 0s to disable the timeout
+    set:
+      thorasApiServerV2:
+        requestTimeout: "0s"
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].env[?(@.name == 'SERVICE_REQUEST_TIMEOUT')].value
+          value: "0s"
+  - it: Falls back to a 30s SERVICE_REQUEST_TIMEOUT when requestTimeout is empty
+    set:
+      thorasApiServerV2:
+        requestTimeout: ""
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].env[?(@.name == 'SERVICE_REQUEST_TIMEOUT')].value
+          value: "30s"
   - it: Keeps a numeric requestTimeout of 0 so the timeout stays disabled
     set:
       thorasApiServerV2:
@@ -263,3 +287,18 @@ tests:
     asserts:
       - failedTemplate:
           errorMessage: "thorasApiServerV2.requestTimeout must be a duration with a unit, such as \"30s\", or 0 to disable; got \"30\""
+  # A negative duration would silently disable the timeout in the api-server.
+  - it: Fails on a negative requestTimeout
+    set:
+      thorasApiServerV2:
+        requestTimeout: "-5s"
+    asserts:
+      - failedTemplate:
+          errorMessage: "thorasApiServerV2.requestTimeout must be a duration with a unit, such as \"30s\", or 0 to disable; got \"-5s\""
+  - it: Fails on a requestTimeout that is not a duration
+    set:
+      thorasApiServerV2:
+        requestTimeout: "abc"
+    asserts:
+      - failedTemplate:
+          errorMessage: "thorasApiServerV2.requestTimeout must be a duration with a unit, such as \"30s\", or 0 to disable; got \"abc\""

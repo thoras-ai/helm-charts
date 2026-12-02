@@ -537,11 +537,12 @@ thorasApiServerV2:
   pprof:
     enabled: false
   enableViewCacheQueryLiveJoin: true
-  # How long an API request may run before its database work is cancelled and
-  # it fails, so requests can't pile up while the database pool is saturated.
-  # Log streams, chat, exports and the forecast worker's timeseries read are
-  # exempt. A duration with a unit, such as "30s" or "1m"; "0s" disables it.
-  # Platform versions without this setting ignore it.
+  # How long a /v1 API request may run (after any dashboard queue wait) before
+  # its database work is cancelled and it fails, so requests can't pile up
+  # while the database pool is saturated. Log streams, chat, exports and the
+  # metric timeseries read are exempt. A non-negative duration with a unit,
+  # such as "30s" or "1m30s"; 0 disables it. Platform versions without this
+  # setting ignore it.
   requestTimeout: "30s"
   # Set to true to apply global affinity rules to this component
   useGlobalAffinity: true
