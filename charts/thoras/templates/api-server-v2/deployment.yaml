@@ -102,6 +102,16 @@ spec:
                 fieldPath: metadata.namespace
           - name: SERVICE_ENABLE_PPROF
             value: {{ .Values.thorasApiServerV2.pprof.enabled | quote }}
+          {{- /* Values stored before requestTimeout existed (helm upgrade --reuse-values) lack it, and `default` would turn a numeric 0, which disables the timeout, into 30s. The api-server ignores a value it can't parse and keeps 30s, so refuse one here instead. */}}
+          {{- $rawRequestTimeout := .Values.thorasApiServerV2.requestTimeout }}
+          {{- $requestTimeout := ternary "" (toString $rawRequestTimeout) (kindIs "invalid" $rawRequestTimeout) }}
+          {{- if eq $requestTimeout "" }}
+          {{- $requestTimeout = "30s" }}
+          {{- else if not (regexMatch "^(0|([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+)$" $requestTimeout) }}
+          {{- fail (printf "thorasApiServerV2.requestTimeout must be a duration with a unit, such as \"30s\", or 0 to disable; got %q" $requestTimeout) }}
+          {{- end }}
+          - name: SERVICE_REQUEST_TIMEOUT
+            value: {{ $requestTimeout | quote }}
           - name: SERVICE_CHART_VERSION
             value: {{ .Chart.Version | quote }}
           - name: SERVICE_PLATFORM_VERSION
