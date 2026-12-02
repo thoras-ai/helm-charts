@@ -107,7 +107,7 @@ spec:
           {{- $requestTimeout := ternary "" (toString $rawRequestTimeout) (kindIs "invalid" $rawRequestTimeout) }}
           {{- if eq $requestTimeout "" }}
           {{- $requestTimeout = "30s" }}
-          {{- else if not (regexMatch "^(0|([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+)$" $requestTimeout) }}
+          {{- else if not (regexMatch "^(0|(([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(ns|us|µs|μs|ms|s|m|h))+)$" $requestTimeout) }}
           {{- fail (printf "thorasApiServerV2.requestTimeout must be a duration with a unit, such as \"30s\", or 0 to disable; got %q" $requestTimeout) }}
           {{- end }}
           - name: SERVICE_REQUEST_TIMEOUT
