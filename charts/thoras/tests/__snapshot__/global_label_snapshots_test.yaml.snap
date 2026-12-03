@@ -67,6 +67,8 @@ Default matches snapshot:
                       fieldPath: metadata.namespace
                 - name: SERVICE_ENABLE_PPROF
                   value: "false"
+                - name: SERVICE_REQUEST_TIMEOUT
+                  value: 30s
                 - name: SERVICE_CHART_VERSION
                   value: 4.7.0
                 - name: SERVICE_PLATFORM_VERSION

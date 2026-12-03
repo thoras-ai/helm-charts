@@ -133,6 +133,12 @@ tests:
     asserts:
       - notFailedTemplate: {}
 
+  - it: All templates render when thorasApiServerV2.requestTimeout is missing from stored values
+    set:
+      thorasApiServerV2.requestTimeout: null
+    asserts:
+      - notFailedTemplate: {}
+
   - it: All templates render when enableModelGroups is missing from stored values
     set:
       featureFlags.enableModelGroups: null

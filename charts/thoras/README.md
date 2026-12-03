@@ -984,6 +984,7 @@ cmctl renew thoras-timescale-tls -n thoras   # or: kubectl delete secret thoras-
 | thorasApiServerV2.prometheus.enabled           | Boolean | true       | Enables a prometheus metric scrape point                                |
 | thorasApiServerV2.pprof.enabled                | Boolean | false      | Enable pprof endpoint.                                                  |
 | thorasApiServerV2.enableViewCacheQueryLiveJoin | Boolean | true       | Enables AST view queries joining view cache results with live k8s state |
+| thorasApiServerV2.requestTimeout               | String  | "30s"      | How long a `/v1` API request may run, after any dashboard queue wait, before its database work is cancelled and it fails. Log streams, chat, exports and the metric timeseries read are exempt. A non-negative duration with a unit, such as "30s" or "1m30s"; 0 disables it |
 
 ### Thoras Worker
 
