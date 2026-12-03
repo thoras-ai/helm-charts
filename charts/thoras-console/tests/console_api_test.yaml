@@ -398,7 +398,7 @@ tests:
           value: thoras-console-config-controller
       - equal:
           path: spec.template.spec.containers[0].env[?(@.name == 'SERVICE_TIMESCALE_EXTENSION_VERSION')].value
-          value: "2.28.2"
+          value: "2.28.5"
 
   - it: Reads a customer-managed DSN Secret when one is referenced
     template: console-api/deployment.yaml

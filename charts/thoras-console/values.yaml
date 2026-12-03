@@ -396,10 +396,10 @@ bundledDatabase:
 
   image:
     repository: timescaledb
-  imageTag: "2.28.2-pg16"
+  imageTag: "2.28.5-pg16"
 
   # -- Extension version console-api upgrades to. Keep it matching imageTag.
-  extensionVersion: "2.28.2"
+  extensionVersion: "2.28.5"
 
   containerPort: 5432
 
