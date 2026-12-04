@@ -418,7 +418,12 @@ metricsCollector:
       memory: "32Mi"
   timescale:
     image: "timescaledb"
+    # TimescaleDB image tag for the in-cluster database. Override it only to pin
+    # another TimescaleDB release, and set extensionVersion to the same version.
     imageTag: "2.28.5-pg16"
+    # Extension version the operator, api-server and worker upgrade the database
+    # to on start. Keep it matching imageTag. It also applies to an
+    # externalTimescale database, so set it to a version that database offers.
     extensionVersion: "2.28.5"
     name: timescale
     containerPort: 5432
