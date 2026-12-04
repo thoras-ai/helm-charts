@@ -396,10 +396,12 @@ bundledDatabase:
 
   image:
     repository: timescaledb
-  imageTag: "2.28.2-pg16"
+  # -- TimescaleDB image tag for the bundled database. Override it only to pin
+  # another TimescaleDB release, and set extensionVersion to the same version.
+  imageTag: "2.28.5-pg16"
 
   # -- Extension version console-api upgrades to. Keep it matching imageTag.
-  extensionVersion: "2.28.2"
+  extensionVersion: "2.28.5"
 
   containerPort: 5432
 

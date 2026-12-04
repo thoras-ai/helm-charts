@@ -950,8 +950,8 @@ cmctl renew thoras-timescale-tls -n thoras   # or: kubectl delete secret thoras-
 | metricsCollector.labels                                         | Object  | {}               | Pod/service labels for Thoras metrics collector                                              |
 | metricsCollector.env                                            | List    | []               | Extra env vars appended to every container in the metrics-collector Deployment               |
 | metricsCollector.timescale.image                                | String  | timescaledb      | Timescale image                                                                              |
-| metricsCollector.timescale.imageTag                             | String  | 2.28.2-pg16      | Timescale image tag                                                                          |
-| metricsCollector.timescale.extensionVersion                     | String  | 2.28.2           | Timescale extension version - should match imageTag                                          |
+| metricsCollector.timescale.imageTag                             | String  | 2.28.5-pg16      | Timescale image tag. Keep it matching extensionVersion                                       |
+| metricsCollector.timescale.extensionVersion                     | String  | 2.28.5           | Extension version services upgrade to, external DB included. Match imageTag                  |
 | metricsCollector.timescale.name                                 | String  | timescale        | Timescale container name                                                                     |
 | metricsCollector.timescale.containerPort                        | Number  | 5432             | Timescale port                                                                               |
 | metricsCollector.timescale.tls.enabled                          | Boolean | false            | TLS to the bundled TimescaleDB; requires `thorasOperator.webhookCertGen.certManager.enabled` |

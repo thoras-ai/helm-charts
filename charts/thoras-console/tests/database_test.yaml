@@ -23,7 +23,7 @@ tests:
     asserts:
       - equal:
           path: spec.template.spec.containers[0].image
-          value: us-east4-docker.pkg.dev/thoras-registry/platform/timescaledb:2.28.2-pg16
+          value: us-east4-docker.pkg.dev/thoras-registry/platform/timescaledb:2.28.5-pg16
 
   - it: Leaves Karpenter disruption alone by default
     template: database/statefulset.yaml
