@@ -1,0 +1,427 @@
+suite: Telemetry forwarder
+set:
+  telemetry:
+    enabled: true
+    endpoint: https://telemetry.example.com/v1/ingest
+    token: hunter2
+tests:
+  - it: Renders nothing when disabled
+    templates:
+      - telemetry/configmap.yaml
+      - telemetry/deployment.yaml
+      - telemetry/service.yaml
+      - telemetry/service-account.yaml
+      - telemetry/network-policy.yaml
+    set:
+      telemetry:
+        enabled: false
+      networkPolicy:
+        enabled: true
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: Runs a single unprivileged Fluent Bit pod with its config and buffer
+    templates:
+      - telemetry/deployment.yaml
+    asserts:
+      - isKind:
+          of: Deployment
+      - equal:
+          path: metadata.name
+          value: thoras-telemetry
+      - equal:
+          path: spec.replicas
+          value: 1
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: cr.fluentbit.io/fluent/fluent-bit:5.2.1
+      - equal:
+          path: spec.template.spec.containers[0].args
+          value: ["-c", "/fluent-bit/etc/telemetry/fluent-bit.yaml"]
+      - equal:
+          path: spec.template.spec.automountServiceAccountToken
+          value: false
+      - equal:
+          path: spec.template.spec.securityContext.runAsNonRoot
+          value: true
+      - equal:
+          path: spec.template.spec.containers[0].securityContext
+          value:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+      - notExists:
+          path: spec.template.spec.containers[0].securityContext.privileged
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: buffer
+            emptyDir:
+              sizeLimit: 256Mi
+      - equal:
+          path: spec.template.spec.containers[0].readinessProbe.httpGet.path
+          value: /health
+
+  - it: Sizes the buffer volume at twice bufferSizeMB
+    templates:
+      - telemetry/deployment.yaml
+    set:
+      telemetry:
+        bufferSizeMB: 64
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: buffer
+            emptyDir:
+              sizeLimit: 128Mi
+
+  - it: Uses a mirrored image and its pull Secrets
+    templates:
+      - telemetry/deployment.yaml
+      - telemetry/service-account.yaml
+    set:
+      telemetry:
+        image:
+          repository: registry.example.com/fluent-bit
+          tag: "5.2.0"
+          pullSecrets: [mirror-creds]
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: registry.example.com/fluent-bit:5.2.0
+        template: telemetry/deployment.yaml
+      - equal:
+          path: imagePullSecrets
+          value:
+            - name: mirror-creds
+        template: telemetry/service-account.yaml
+
+  - it: Stores a pinned token in thoras-helm-values
+    templates:
+      - thoras-helm-values-secret.yaml
+    set:
+      thorasDashboard:
+        enabled: false
+    asserts:
+      - equal:
+          path: data["telemetry-token"]
+          # base64 of "hunter2"
+          value: aHVudGVyMg==
+
+  - it: Reads a pinned token from thoras-helm-values
+    templates:
+      - telemetry/deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: TELEMETRY_TOKEN
+            valueFrom:
+              secretKeyRef:
+                name: thoras-helm-values
+                key: telemetry-token
+
+  - it: Reads the token from an existing Secret
+    templates:
+      - telemetry/deployment.yaml
+    set:
+      telemetry:
+        token: ""
+        existingSecret:
+          secretName: my-telemetry-token
+          secretKey: token
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: TELEMETRY_TOKEN
+            valueFrom:
+              secretKeyRef:
+                name: my-telemetry-token
+                key: token
+
+  - it: Forwards every record to the gateway over verified TLS with the token
+    templates:
+      - telemetry/configmap.yaml
+    asserts:
+      - matchRegex:
+          path: data["fluent-bit.yaml"]
+          pattern: 'host: "telemetry\.example\.com"\n\s+port: 443\n\s+uri: "/v1/ingest"'
+      - matchRegex:
+          path: data["fluent-bit.yaml"]
+          pattern: 'match: "\*"'
+      - matchRegex:
+          path: data["fluent-bit.yaml"]
+          pattern: 'header: Authorization Bearer \$\{TELEMETRY_TOKEN\}'
+      - matchRegex:
+          path: data["fluent-bit.yaml"]
+          pattern: 'tls: on\n\s+tls\.verify: on'
+      - matchRegex:
+          path: data["fluent-bit.yaml"]
+          pattern: 'retry_limit: 60\n\s+storage\.total_limit_size: 128M'
+      - matchRegex:
+          path: data["fluent-bit.yaml"]
+          pattern: 'storage\.type: filesystem'
+      - notMatchRegex:
+          path: data["fluent-bit.yaml"]
+          pattern: hunter2
+
+  - it: Keeps an explicit gateway port and query string
+    templates:
+      - telemetry/configmap.yaml
+    set:
+      telemetry:
+        endpoint: https://gw.example.com:8443/ingest?v=1
+    asserts:
+      - matchRegex:
+          path: data["fluent-bit.yaml"]
+          pattern: 'host: "gw\.example\.com"\n\s+port: 8443\n\s+uri: "/ingest\?v=1"'
+
+  - it: Rolls the pod when the Fluent Bit config changes
+    templates:
+      - telemetry/deployment.yaml
+    asserts:
+      - exists:
+          path: spec.template.metadata.annotations["checksum/config"]
+
+  - it: Sends gateway traffic through the global HTTPS proxy as HTTP_PROXY
+    templates:
+      - telemetry/deployment.yaml
+    set:
+      proxy:
+        httpsProxy: http://proxy.internal:3128
+        noProxy: .cluster.local
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: HTTP_PROXY
+            value: http://proxy.internal:3128
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: NO_PROXY
+            value: .cluster.local
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: HTTPS_PROXY
+            value: http://proxy.internal:3128
+
+  - it: Prefers telemetry.proxy over the global proxy
+    templates:
+      - telemetry/deployment.yaml
+    set:
+      proxy:
+        httpsProxy: http://proxy.internal:3128
+      telemetry:
+        proxy: http://telemetry-proxy.internal:8080
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: HTTP_PROXY
+            value: http://telemetry-proxy.internal:8080
+
+  - it: Sets no proxy env without a proxy
+    templates:
+      - telemetry/deployment.yaml
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          any: true
+          content:
+            name: HTTP_PROXY
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          any: true
+          content:
+            name: NO_PROXY
+
+  - it: Serves the receiver on the thoras-telemetry Service
+    templates:
+      - telemetry/service.yaml
+    asserts:
+      - equal:
+          path: spec.type
+          value: ClusterIP
+      - equal:
+          path: spec.ports[0].port
+          value: 80
+      - equal:
+          path: spec.ports[0].targetPort
+          value: http
+
+  - it: Fails without a token
+    templates:
+      - telemetry/deployment.yaml
+    set:
+      telemetry:
+        token: ""
+    asserts:
+      - failedTemplate:
+          errorMessage: "telemetry.enabled requires the cluster's telemetry token: set telemetry.token or telemetry.existingSecret.secretName"
+
+  - it: Fails when both a pinned token and an existing Secret are set
+    templates:
+      - thoras-helm-values-secret.yaml
+    set:
+      telemetry:
+        existingSecret:
+          secretName: my-telemetry-token
+    asserts:
+      - failedTemplate:
+          errorMessage: "telemetry.token and telemetry.existingSecret.secretName are mutually exclusive"
+
+  - it: Fails when an existing Secret has no key
+    templates:
+      - thoras-helm-values-secret.yaml
+    set:
+      telemetry:
+        token: ""
+        existingSecret:
+          secretName: my-telemetry-token
+          secretKey: ""
+    asserts:
+      - failedTemplate:
+          errorMessage: "telemetry.existingSecret.secretKey is required when secretName is set"
+
+  - it: Fails without an endpoint
+    templates:
+      - telemetry/configmap.yaml
+    set:
+      telemetry:
+        endpoint: ""
+    asserts:
+      - failedTemplate:
+          errorMessage: "telemetry.endpoint is required when telemetry.enabled is true: set it to the HTTPS URL of the Thoras ingest gateway"
+
+  - it: Fails on a plain HTTP endpoint
+    templates:
+      - telemetry/configmap.yaml
+    set:
+      telemetry:
+        endpoint: http://telemetry.example.com/v1/ingest
+    asserts:
+      - failedTemplate:
+          errorMessage: 'telemetry.endpoint must be an https:// URL with a host, got "http://telemetry.example.com/v1/ingest"'
+
+  - it: Fails with FIPS mode on
+    templates:
+      - thoras-helm-values-secret.yaml
+    set:
+      fips:
+        enabled: true
+      thorasDashboard:
+        enabled: false
+      externalTimescale:
+        dsn: postgres://u:p@db:5432/tsdb?sslmode=verify-full
+      thorasOperator:
+        webhookCertGen:
+          certManager:
+            enabled: true
+    asserts:
+      - failedTemplate:
+          errorMessage: "telemetry.enabled is not supported with fips.enabled: the Fluent Bit image is not a FIPS build. Turn telemetry off"
+
+  - it: Hands the pinned token to config-controller as a provided value
+    templates:
+      - config-controller/configmap.yaml
+    asserts:
+      - matchRegex:
+          path: data["config-controller.yaml"]
+          pattern: '- name: telemetry-token\n\s+source: provided'
+
+  - it: Allows only DNS and the gateway port in the kubernetes flavor
+    templates:
+      - telemetry/network-policy.yaml
+    set:
+      networkPolicy:
+        enabled: true
+    asserts:
+      - isKind:
+          of: NetworkPolicy
+      - lengthEqual:
+          path: spec.egress
+          count: 2
+      - contains:
+          path: spec.egress
+          content:
+            to:
+              - ipBlock:
+                  cidr: 0.0.0.0/0
+            ports:
+              - port: 443
+                protocol: TCP
+      - contains:
+          path: spec.ingress
+          content:
+            from:
+              - podSelector: {}
+
+  - it: Allows the proxy port instead of the gateway's behind a proxy
+    templates:
+      - telemetry/network-policy.yaml
+    set:
+      networkPolicy:
+        enabled: true
+      telemetry:
+        proxy: http://proxy.internal:3128
+        egressCidrs: [10.0.0.5/32]
+    asserts:
+      - contains:
+          path: spec.egress
+          content:
+            to:
+              - ipBlock:
+                  cidr: 10.0.0.5/32
+            ports:
+              - port: 3128
+                protocol: TCP
+
+  - it: Matches the gateway by name in the cilium flavor
+    templates:
+      - telemetry/network-policy.yaml
+    set:
+      networkPolicy:
+        enabled: true
+        flavor: cilium
+    asserts:
+      - isKind:
+          of: CiliumNetworkPolicy
+      - contains:
+          path: spec.egress
+          content:
+            toFQDNs:
+              - matchName: telemetry.example.com
+            toPorts:
+              - ports:
+                  - port: "443"
+                    protocol: TCP
+      - lengthEqual:
+          path: spec.egress
+          count: 2
+
+  - it: Falls back to egressCidrs in cilium when the proxy is an IP address
+    templates:
+      - telemetry/network-policy.yaml
+    set:
+      networkPolicy:
+        enabled: true
+        flavor: cilium
+      telemetry:
+        proxy: http://10.0.0.5:3128
+        egressCidrs: [10.0.0.5/32]
+    asserts:
+      - contains:
+          path: spec.egress
+          content:
+            toCIDR:
+              - 10.0.0.5/32
+            toPorts:
+              - ports:
+                  - port: "3128"
+                    protocol: TCP
