@@ -18,15 +18,21 @@ uri separately. Fails unless telemetry.endpoint is an https:// URL with a host.
 {{- if or (ne $u.scheme "https") (not $u.hostname) -}}
 {{- fail (printf "telemetry.endpoint must be an https:// URL with a host, got %q" $endpoint) -}}
 {{- end -}}
+{{- if $u.userinfo -}}
+{{- fail "telemetry.endpoint must not carry credentials: the gateway authenticates with telemetry.token" -}}
+{{- end -}}
+{{- if $u.query -}}
+{{- fail (printf "telemetry.endpoint must not have a query string, got %q" $endpoint) -}}
+{{- end -}}
+{{- /* Any other path gets a 4xx, which Fluent Bit drops without retrying. */ -}}
+{{- if not (has $u.path (list "" "/" "/v1/ingest")) -}}
+{{- fail (printf "telemetry.endpoint must have no path or the path /v1/ingest, got %q" $u.path) -}}
+{{- end -}}
 {{- $port := "443" -}}
 {{- if regexMatch `:[0-9]+$` $u.host -}}
 {{- $port = regexFind `[0-9]+$` $u.host -}}
 {{- end -}}
-{{- /* The gateway serves one path, so a bare host gets it. */ -}}
-{{- $uri := $u.path -}}
-{{- if or (not $uri) (eq $uri "/") -}}
-{{- $uri = "/v1/ingest" -}}
-{{- end -}}
+{{- $uri := "/v1/ingest" -}}
 {{- if $u.query -}}
 {{- $uri = printf "%s?%s" $uri $u.query -}}
 {{- end -}}
@@ -79,8 +85,8 @@ Fluent Bit configuration. Records are buffered on the filesystem so memory
 stays bounded by storage.max_chunks_up whatever the gateway does; once the
 queue reaches storage.total_limit_size the oldest chunks are dropped.
 
-The gateway rejects a whole request over 1000 records or 1 MiB, on every
-retry. Each flush sends what arrived since the last one, so the throttle
+The gateway rejects a whole request over 1000 records or 1 MiB with a 4xx,
+which Fluent Bit drops without retrying. Each flush sends what arrived since the last one, so the throttle
 (about 50 records a second) and the 1M cap on each incoming request, before
 and after decompression, keep a burst from turning into a batch that can never
 be delivered.

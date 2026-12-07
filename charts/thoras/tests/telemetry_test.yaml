@@ -194,16 +194,16 @@ tests:
           path: data["fluent-bit.yaml"]
           pattern: 'compress: gzip'
 
-  - it: Keeps an explicit gateway port and query string
+  - it: Keeps an explicit gateway port
     templates:
       - telemetry/configmap.yaml
     set:
       telemetry:
-        endpoint: https://gw.example.com:8443/ingest?v=1
+        endpoint: https://gw.example.com:8443/v1/ingest
     asserts:
       - matchRegex:
           path: data["fluent-bit.yaml"]
-          pattern: 'host: "gw\.example\.com"\n\s+port: 8443\n\s+uri: "/ingest\?v=1"'
+          pattern: 'host: "gw\.example\.com"\n\s+port: 8443\n\s+uri: "/v1/ingest"'
 
   - it: Rolls the pod when the Fluent Bit config changes
     templates:
@@ -383,6 +383,8 @@ tests:
             to:
               - ipBlock:
                   cidr: 0.0.0.0/0
+              - ipBlock:
+                  cidr: ::/0
             ports:
               - port: 443
                 protocol: TCP
@@ -690,3 +692,58 @@ tests:
               - namespaceSelector:
                   matchLabels:
                     kubernetes.io/metadata.name: monitoring
+
+  - it: Fails on an endpoint path other than /v1/ingest
+    templates:
+      - telemetry/deployment.yaml
+    set:
+      telemetry:
+        endpoint: https://telemetry.example.com/v1/ingest/
+    asserts:
+      - failedTemplate:
+          errorMessage: 'telemetry.endpoint must have no path or the path /v1/ingest, got "/v1/ingest/"'
+
+  - it: Fails on an endpoint with credentials
+    templates:
+      - telemetry/deployment.yaml
+    set:
+      telemetry:
+        endpoint: https://user:pass@telemetry.example.com
+    asserts:
+      - failedTemplate:
+          errorMessage: "telemetry.endpoint must not carry credentials: the gateway authenticates with telemetry.token"
+
+  - it: Fails on an endpoint with a query string
+    templates:
+      - telemetry/deployment.yaml
+    set:
+      telemetry:
+        endpoint: https://telemetry.example.com/v1/ingest?v=1
+    asserts:
+      - failedTemplate:
+          errorMessage: 'telemetry.endpoint must not have a query string, got "https://telemetry.example.com/v1/ingest?v=1"'
+
+  - it: Ignores the global priorityClassName
+    templates:
+      - telemetry/deployment.yaml
+    set:
+      priorityClassName: thoras-critical
+    asserts:
+      - notExists:
+          path: spec.template.spec.priorityClassName
+
+  - it: Keeps default resources when stored values have none
+    templates:
+      - telemetry/deployment.yaml
+    set:
+      telemetry:
+        resources: null
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].resources
+          value:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              memory: 128Mi

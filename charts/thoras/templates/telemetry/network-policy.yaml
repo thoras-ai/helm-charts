@@ -4,7 +4,7 @@
 {{- $target := include "thoras.telemetryEgressTarget" . | fromYaml }}
 {{- $egressCidrs := $t.egressCidrs }}
 {{- if kindIs "invalid" $egressCidrs }}
-{{- $egressCidrs = list "0.0.0.0/0" }}
+{{- $egressCidrs = list "0.0.0.0/0" "::/0" }}
 {{- end }}
 {{- if eq $flavor "kubernetes" }}
 apiVersion: networking.k8s.io/v1

@@ -645,8 +645,9 @@ telemetry:
   token: <token>
 ```
 
-If the gateway is unreachable, the forwarder keeps records in a disk buffer
-(`telemetry.bufferSizeMB`) and retries with backoff. Once the buffer is full it
+If the gateway is unreachable or answers 5xx, the forwarder keeps records in a
+disk buffer (`telemetry.bufferSizeMB`) and retries with backoff. A 4xx other
+than 429, such as a revoked token, drops that batch without retrying. Once the buffer is full it
 drops the oldest records. It also drops records arriving faster than about 50
 a second, which keeps each request inside the gateway's limits. Thoras itself is
 never affected.
@@ -1202,7 +1203,7 @@ cmctl renew thoras-timescale-tls -n thoras   # or: kubectl delete secret thoras-
 | Key                                 | Type    | Default                           | Description                                                                                     |
 | ----------------------------------- | ------- | --------------------------------- | ----------------------------------------------------------------------------------------------- |
 | telemetry.enabled                   | Boolean | false                             | Runs the Fluent Bit forwarder and sends telemetry to Thoras                                     |
-| telemetry.endpoint                  | String  | ""                                | HTTPS URL of the Thoras ingest gateway. Without a path, sends to `/v1/ingest`                   |
+| telemetry.endpoint                  | String  | ""                                | HTTPS URL of the Thoras ingest gateway, with no path or `/v1/ingest`                            |
 | telemetry.token                     | String  | ""                                | Cluster telemetry token, pinned in `thoras-helm-values`. Never generated                        |
 | telemetry.existingSecret.secretName | String  | ""                                | Secret holding the telemetry token. Mutually exclusive with `telemetry.token`                   |
 | telemetry.existingSecret.secretKey  | String  | telemetry-token                   | Key of the telemetry token in that Secret                                                       |
@@ -1212,7 +1213,7 @@ cmctl renew thoras-timescale-tls -n thoras   # or: kubectl delete secret thoras-
 | telemetry.image.tag                 | String  | 5.2.1                             | Fluent Bit image tag. Needs 5.0.4 or later                                                      |
 | telemetry.image.pullSecrets         | List    | []                                | Image pull Secret names for a private mirror                                                    |
 | telemetry.bufferSizeMB              | Number  | 128                               | Disk buffer for undelivered records, in MB. The oldest records are dropped when it is full      |
-| telemetry.retryLimit                | Number  | 60                                | Delivery attempts per batch, backing off from 5 seconds to 5 minutes                            |
+| telemetry.retryLimit                | Number  | 60                                | Delivery attempts per batch for network errors and 5xx, backing off from 5 seconds to 5 minutes |
 | telemetry.listen                    | String  | 0.0.0.0                           | Address the receiver binds to. Set `::` on IPv6-only clusters                                   |
 | telemetry.containerPort             | Number  | 9880                              | Receiver port                                                                                   |
 | telemetry.port                      | Number  | 80                                | Service port                                                                                    |
@@ -1222,8 +1223,8 @@ cmctl renew thoras-timescale-tls -n thoras   # or: kubectl delete secret thoras-
 | telemetry.resources                 | Object  | See values.yaml                   | Resources block for the forwarder container                                                     |
 | telemetry.useGlobalAffinity         | Boolean | true                              | Applies the global affinity rules                                                               |
 | telemetry.affinity                  | Object  | {}                                | Component-specific affinity                                                                     |
-| telemetry.priorityClassName         | String  | ""                                | Component-specific priorityClassName                                                            |
+| telemetry.priorityClassName         | String  | ""                                | priorityClassName for the forwarder. The global one doesn't apply                               |
 | telemetry.topologySpreadConstraints | List    | []                                | Component-specific topologySpreadConstraints                                                    |
-| telemetry.egressCidrs               | List    | [0.0.0.0/0]                       | Addresses the network policy allows on the gateway (or proxy) port. Cilium uses it only for IPs |
+| telemetry.egressCidrs               | List    | [0.0.0.0/0, ::/0]                 | Addresses the network policy allows on the gateway (or proxy) port. Cilium uses it only for IPs |
 | telemetry.extraIngressRules         | List    | []                                | Extra ingress rules appended to the forwarder's network policy                                  |
 | telemetry.extraEgressRules          | List    | []                                | Extra egress rules appended to the forwarder's network policy                                   |
