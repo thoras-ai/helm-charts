@@ -130,6 +130,50 @@ tests:
       - equal:
           path: spec.template.spec.containers[0].env[?(@.name == 'SERVICE_POD_ELIGIBILITY_MIN_RUNNING_TIME')].value
           value: "5m"
+  - it: Should leave pod eligibility from-ready variables unset by default
+    asserts:
+      - notExists:
+          path: spec.template.spec.containers[0].env[?(@.name == 'SERVICE_POD_ELIGIBILITY_FROM_READY')]
+      - notExists:
+          path: spec.template.spec.containers[0].env[?(@.name == 'SERVICE_POD_ELIGIBILITY_MAX_WARMUP')]
+  - it: Should count pod eligibility from Ready with the default warm-up cap when podEligibilityFromReady is true
+    set:
+      thorasForecast:
+        podEligibilityFromReady: true
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].env[?(@.name == 'SERVICE_POD_ELIGIBILITY_FROM_READY')].value
+          value: "true"
+      - equal:
+          path: spec.template.spec.containers[0].env[?(@.name == 'SERVICE_POD_ELIGIBILITY_MAX_WARMUP')].value
+          value: "2h"
+  - it: Should override podEligibilityMaxWarmup
+    set:
+      thorasForecast:
+        podEligibilityFromReady: true
+        podEligibilityMaxWarmup: "90m"
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].env[?(@.name == 'SERVICE_POD_ELIGIBILITY_MAX_WARMUP')].value
+          value: "90m"
+  - it: Should render a numeric 0 podEligibilityMaxWarmup as "0" to disable the cap
+    set:
+      thorasForecast:
+        podEligibilityFromReady: true
+        podEligibilityMaxWarmup: 0
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].env[?(@.name == 'SERVICE_POD_ELIGIBILITY_MAX_WARMUP')].value
+          value: "0"
+  - it: Should default podEligibilityMaxWarmup when stored values predate it
+    set:
+      thorasForecast:
+        podEligibilityFromReady: true
+        podEligibilityMaxWarmup: null
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].env[?(@.name == 'SERVICE_POD_ELIGIBILITY_MAX_WARMUP')].value
+          value: "2h"
   - it: Enables forecast worker scaler when replicas is unset
     asserts:
       - equal:

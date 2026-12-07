@@ -154,6 +154,12 @@ spec:
             value: {{ .Values.thorasForecast.minLookbackToScale | quote }}
           - name: SERVICE_POD_ELIGIBILITY_MIN_RUNNING_TIME
             value: "{{ .Values.thorasForecast.podEligibilityMinRunningTime }}"
+          {{- if .Values.thorasForecast.podEligibilityFromReady }}
+          - name: SERVICE_POD_ELIGIBILITY_FROM_READY
+            value: "true"
+          - name: SERVICE_POD_ELIGIBILITY_MAX_WARMUP
+            value: {{ include "thoras.podEligibilityMaxWarmup" . | quote }}
+          {{- end }}
           - name: SERVICE_ENABLE_NODE_DETAILS_COLLECTOR
             value: {{ .Values.featureFlags.enableNodeDetailsCollector | ternary "true" "false" | quote}}
           - name: SERVICE_ENABLE_AUTOSCALER_EVENT_COLLECTOR

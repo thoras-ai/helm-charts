@@ -1015,8 +1015,21 @@ thorasForecast:
   serviceAccount:
     name: thoras-forecast-worker
   skipCache: false
+  # Train the forecaster on adjusted CPU and memory averages, which leave out
+  # pods that are not yet eligible. Set false to train on raw usage instead.
   ignoreNewPods: true
+  # How long a pod must run before its usage counts in adjusted averages. With
+  # podEligibilityFromReady, counted from the pod's first Ready instead of its
+  # start. Applies to the api-server and worker.
   podEligibilityMinRunningTime: "2m"
+  # Count podEligibilityMinRunningTime from when each pod first becomes Ready,
+  # so long warm-ups (model or dataset loads) stay out of training. Requires
+  # thorasVersion 4.136.0 or newer; earlier images ignore it.
+  podEligibilityFromReady: false
+  # With podEligibilityFromReady, a pod that has run this long counts even if
+  # it never became Ready. "0" disables the cap, and a pod that is never Ready
+  # then never counts. Requires thorasVersion 4.136.0 or newer.
+  podEligibilityMaxWarmup: "2h"
   enableDecoupledTraining: true
   trainingJitterMinutes: 0
   useAstMetricsSeries: true
