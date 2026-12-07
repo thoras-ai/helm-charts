@@ -649,7 +649,7 @@ telemetry:
 If the gateway is unreachable or answers 5xx, the forwarder keeps records in a
 disk buffer (`telemetry.bufferSizeMB`) and retries with backoff. A 4xx other
 than 408 or 429, such as a revoked token, drops that batch without retrying. A
-429 waits for the gateway's Retry-After. Once the buffer is full it drops the
+429 pauses delivery for as long as the gateway's Retry-After asks. Once the buffer is full it drops the
 oldest records. It also drops records arriving faster than about 50 a second,
 which keeps each request under the gateway's 1000-record limit. Thoras itself is
 never affected.
@@ -1217,7 +1217,7 @@ cmctl renew thoras-timescale-tls -n thoras   # or: kubectl delete secret thoras-
 | telemetry.image.tag                 | String  | 5.2.1                             | Fluent Bit image tag. Needs 5.2 or later                                                        |
 | telemetry.image.pullSecrets         | List    | []                                | Image pull Secret names for a private mirror                                                    |
 | telemetry.bufferSizeMB              | Number  | 128                               | Disk buffer for undelivered records, in MB. The oldest records are dropped when it is full      |
-| telemetry.retryLimit                | Number  | 60                                | Delivery attempts per batch for network errors and 5xx, backing off from 5 seconds to 5 minutes |
+| telemetry.retryLimit                | Number  | 60                                | Delivery attempts per batch for network errors, 408 and 5xx, backing off from 5s to 5 minutes   |
 | telemetry.listen                    | String  | 0.0.0.0                           | Address the receiver binds to. Set `::` on IPv6-only clusters                                   |
 | telemetry.containerPort             | Number  | 9880                              | Receiver port                                                                                   |
 | telemetry.port                      | Number  | 80                                | Service port                                                                                    |

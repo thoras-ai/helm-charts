@@ -848,3 +848,48 @@ tests:
               - ports:
                   - port: "3128"
                     protocol: TCP
+
+  - it: Fails on proxy credentials at an upper-case debug log level
+    templates:
+      - telemetry/deployment.yaml
+    set:
+      telemetry:
+        proxy: https://user:pass@proxy.internal:3128
+        logLevel: DEBUG
+    asserts:
+      - failedTemplate:
+          errorMessage: "telemetry.logLevel debug and trace write the proxy credentials to the log: use info or lower while the proxy URL carries credentials"
+
+  - it: Fails on proxy credentials with FLB_LOG_LEVEL trace in the global env
+    templates:
+      - telemetry/deployment.yaml
+    set:
+      env:
+        - name: FLB_LOG_LEVEL
+          value: trace
+      telemetry:
+        proxy: https://user:pass@proxy.internal:3128
+    asserts:
+      - failedTemplate:
+          errorMessage: "telemetry.logLevel debug and trace write the proxy credentials to the log: use info or lower while the proxy URL carries credentials"
+
+  - it: Allows the gateway instead of the proxy when NO_PROXY is a lone star
+    templates:
+      - telemetry/network-policy.yaml
+    set:
+      networkPolicy:
+        enabled: true
+        flavor: cilium
+      telemetry:
+        proxy: http://proxy.internal:3128
+        noProxy: "*"
+    asserts:
+      - contains:
+          path: spec.egress
+          content:
+            toFQDNs:
+              - matchName: telemetry.example.com
+            toPorts:
+              - ports:
+                  - port: "443"
+                    protocol: TCP

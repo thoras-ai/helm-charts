@@ -56,7 +56,15 @@ scheme, and tunnels HTTPS through it with CONNECT.
 {{- if and $u.userinfo (ne $u.scheme "https") -}}
 {{- fail "telemetry needs an https:// proxy URL to send proxy credentials: over http:// they cross the network in clear. Set telemetry.proxy" -}}
 {{- end -}}
-{{- if and $u.userinfo (has (($root.Values.telemetry).logLevel | default "info") (list "debug" "trace")) -}}
+{{- $levels := list (($root.Values.telemetry).logLevel | default "info") -}}
+{{- range $root.Values.env -}}
+{{- if eq (toString .name) "FLB_LOG_LEVEL" -}}{{- $levels = append $levels (toString .value) -}}{{- end -}}
+{{- end -}}
+{{- $verbose := false -}}
+{{- range $levels -}}
+{{- if has (lower (toString .)) (list "debug" "trace") -}}{{- $verbose = true -}}{{- end -}}
+{{- end -}}
+{{- if and $u.userinfo $verbose -}}
 {{- fail "telemetry.logLevel debug and trace write the proxy credentials to the log: use info or lower while the proxy URL carries credentials" -}}
 {{- end -}}
 {{- . -}}
@@ -65,11 +73,14 @@ scheme, and tunnels HTTPS through it with CONNECT.
 
 {{/*
 "true" when Fluent Bit sends to the gateway directly despite a proxy: it skips
-the proxy when a NO_PROXY entry equals the whole host name.
+the proxy when NO_PROXY is exactly "*" or one of its entries equals the whole
+host name.
 */}}
 {{- define "thoras.telemetryBypassesProxy" -}}
 {{- $noProxy := coalesce (.Values.telemetry).noProxy (.Values.proxy | default dict).noProxy -}}
-{{- if $noProxy -}}
+{{- if eq (trim (toString $noProxy)) "*" -}}
+true
+{{- else if $noProxy -}}
 {{- $host := (include "thoras.telemetryGateway" . | fromYaml).host -}}
 {{- range splitList "," (toString $noProxy) -}}
 {{- if eq (trim .) $host -}}true{{- end -}}
@@ -112,8 +123,10 @@ the last one. The throttle caps the record count, at about 50 a second, and the
 outgoing request: Fluent Bit closes a chunk only near 2 MB and has no setting
 to split one.
 
-throttle on the output makes a 429 wait for Retry-After, up to throttle.cap,
-without using a retry. Off, a 429 is an ordinary retry.
+throttle on the output makes a 429 pause delivery without using a retry: for at
+least the Retry-After the gateway sends, which throttle.cap does not limit, or
+without one for a cooldown from throttle.base to throttle.cap. Off, a 429 is an
+ordinary retry.
 */}}
 {{- define "thoras.telemetryFluentBitConfig" -}}
 {{- $t := .Values.telemetry -}}

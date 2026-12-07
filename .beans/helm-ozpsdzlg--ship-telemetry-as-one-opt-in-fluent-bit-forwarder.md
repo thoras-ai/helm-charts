@@ -35,7 +35,7 @@ THO-326 adds the in-cluster half of the telemetry pipeline. Thoras components wi
 - Records are buffered on an emptyDir. Fluent Bit's queue is capped at `telemetry.bufferSizeMB`; past the cap the oldest chunks are dropped. The emptyDir `sizeLimit` is twice the cap, so the kubelet never evicts the pod for its buffer.
 - Memory is bounded by filesystem storage with `storage.max_chunks_up: 8` and `storage.backlog.mem_limit: 8M`.
 - Network errors and 5xx responses are retried `telemetry.retryLimit` times (default 60), backing off from 5 seconds to 5 minutes. That covers an outage of roughly two hours.
-- The output sets `throttle: on`, with a cooldown from 5 to 300 seconds. A 429, or a 503 with Retry-After, then waits for Retry-After without using a retry. With `throttle` off, Fluent Bit would treat a 429 as an ordinary retry.
+- The output sets `throttle: on`. A 429, or a 503 with Retry-After, then pauses delivery without using a retry: for at least the Retry-After, which `throttle.cap` does not limit, or for 5 to 300 seconds without one. With `throttle` off, Fluent Bit would treat a 429 as an ordinary retry.
 - A 408 is retried like a 5xx. Every other 4xx drops the batch at once; Fluent Bit 5.2.1 `out_http` has no setting to change that.
 - Probes use the http input's own `/health`. They report the listener, not delivery, so a gateway outage never restarts the pod.
 - The token is never generated, because Thoras issues one per cluster. It resolves through `thoras.secretPlan` as `existing` or `values`, and enabling telemetry without one fails the render.
@@ -49,8 +49,8 @@ THO-326 adds the in-cluster half of the telemetry pipeline. Thoras components wi
 - The forwarder ignores the global `priorityClassName`, so it never preempts other pods unless `telemetry.priorityClassName` is set.
 - `telemetry.resources` falls back to its defaults in the template, so a `--reuse-values` upgrade still gets requests and a memory limit.
 - The pod receives the global `env`, but not the proxy entries of `thoras.globalEnv`, because Fluent Bit ignores `HTTPS_PROXY`. A proxy URL without an http:// or https:// scheme fails the render.
-- Proxy credentials need an `https://` proxy, because Fluent Bit sends them before the gateway's TLS starts. They also need `telemetry.logLevel` at `info` or lower, because Fluent Bit 5.2.1 logs the proxy URL and password at `debug`. Either violation fails the render.
-- When a `NO_PROXY` entry equals the gateway host, Fluent Bit connects directly, and the network policies allow the gateway instead of the proxy.
+- Proxy credentials need an `https://` proxy, because Fluent Bit sends them before the gateway's TLS starts. They also need `telemetry.logLevel`, and any `FLB_LOG_LEVEL` in the global `env`, at `info` or lower in any letter case, because Fluent Bit 5.2.1 logs the proxy URL and password at `debug`. Either violation fails the render.
+- When `NO_PROXY` is exactly `*` or one of its entries equals the gateway host, Fluent Bit connects directly, and the network policies allow the gateway instead of the proxy.
 - Network policies allow ingress from the namespace and egress only to DNS and the gateway, or the proxy when one is set. The `kubernetes` flavor allows the port to `telemetry.egressCidrs`, default any IPv4 or IPv6 address. The `cilium` flavor matches the host with `toFQDNs` and uses the CIDRs only when the host is an IP.
 - `telemetry.enabled` with `fips.enabled` fails the render.
 
@@ -64,6 +64,7 @@ THO-326 adds the in-cluster half of the telemetry pipeline. Thoras components wi
 - Falling back to a non-FIPS image under `fips.enabled`: rejected, following helm-1en0jr5p.
 
 ## Consequences
+- A long Retry-After from the gateway holds all delivery for that long; records keep buffering meanwhile.
 - Data is lost when the pod is deleted or rescheduled, and when an outage outlasts the retries or the buffer.
 - An outage that answers 4xx, such as a load balancer returning 403 or 404, drops every batch at once. The gateway answers 5xx or 503 during maintenance to avoid this.
 - The Fluent Bit image is third party and pulled from `cr.fluentbit.io`, not the Thoras registry. Customers that can't reach it mirror it with `telemetry.image`.
