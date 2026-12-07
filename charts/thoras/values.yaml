@@ -1154,8 +1154,8 @@ telemetry:
   # ingest gateway. Off by default: nothing is deployed or sent until this is
   # true, so air-gapped installs leave it off. Not supported with fips.enabled.
   enabled: false
-  # HTTPS URL of the Thoras ingest gateway, including its path. Required when
-  # enabled.
+  # HTTPS URL of the Thoras ingest gateway, such as https://<gateway-host>.
+  # A URL without a path sends to /v1/ingest. Required when enabled.
   endpoint: ""
   # This cluster's telemetry token, issued by Thoras and sent to the gateway as
   # `Authorization: Bearer <token>`. Pinned in `thoras-helm-values`;

@@ -640,14 +640,16 @@ Kubernetes API access, and it does not tail node logs.
 # values.yaml
 telemetry:
   enabled: true
-  endpoint: https://<gateway host>/<path>
+  endpoint: https://<gateway host>
   # The token Thoras issued for this cluster, or use telemetry.existingSecret
   token: <token>
 ```
 
 If the gateway is unreachable, the forwarder keeps records in a disk buffer
 (`telemetry.bufferSizeMB`) and retries with backoff. Once the buffer is full it
-drops the oldest records. Thoras itself is never affected.
+drops the oldest records. It also drops records arriving faster than about 100
+a second, which keeps each request inside the gateway's limits. Thoras itself is
+never affected.
 
 Gateway traffic uses `proxy.httpsProxy` (or `proxy.httpProxy`) unless
 `telemetry.proxy` is set. The Fluent Bit image comes from `cr.fluentbit.io`;
@@ -1198,7 +1200,7 @@ cmctl renew thoras-timescale-tls -n thoras   # or: kubectl delete secret thoras-
 | Key                                 | Type    | Default                           | Description                                                                                     |
 | ----------------------------------- | ------- | --------------------------------- | ----------------------------------------------------------------------------------------------- |
 | telemetry.enabled                   | Boolean | false                             | Runs the Fluent Bit forwarder and sends telemetry to Thoras                                     |
-| telemetry.endpoint                  | String  | ""                                | HTTPS URL of the Thoras ingest gateway. Required when enabled                                   |
+| telemetry.endpoint                  | String  | ""                                | HTTPS URL of the Thoras ingest gateway. Without a path, sends to `/v1/ingest`                   |
 | telemetry.token                     | String  | ""                                | Cluster telemetry token, pinned in `thoras-helm-values`. Never generated                        |
 | telemetry.existingSecret.secretName | String  | ""                                | Secret holding the telemetry token. Mutually exclusive with `telemetry.token`                   |
 | telemetry.existingSecret.secretKey  | String  | telemetry-token                   | Key of the telemetry token in that Secret                                                       |

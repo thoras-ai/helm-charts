@@ -169,6 +169,31 @@ tests:
           path: data["fluent-bit.yaml"]
           pattern: hunter2
 
+  - it: Sends to /v1/ingest when the endpoint is a bare host
+    templates:
+      - telemetry/configmap.yaml
+    set:
+      telemetry:
+        endpoint: https://telemetry.example.com
+    asserts:
+      - matchRegex:
+          path: data["fluent-bit.yaml"]
+          pattern: 'host: "telemetry\.example\.com"\n\s+port: 443\n\s+uri: "/v1/ingest"'
+
+  - it: Keeps batches inside the gateway's request limits
+    templates:
+      - telemetry/configmap.yaml
+    asserts:
+      - matchRegex:
+          path: data["fluent-bit.yaml"]
+          pattern: 'name: throttle\n\s+match: "\*"\n\s+rate: 100\n\s+window: 5'
+      - matchRegex:
+          path: data["fluent-bit.yaml"]
+          pattern: 'http_server\.buffer_max_size: 1M'
+      - matchRegex:
+          path: data["fluent-bit.yaml"]
+          pattern: 'compress: gzip'
+
   - it: Keeps an explicit gateway port and query string
     templates:
       - telemetry/configmap.yaml

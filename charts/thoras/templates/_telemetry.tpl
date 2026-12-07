@@ -22,7 +22,11 @@ uri separately. Fails unless telemetry.endpoint is an https:// URL with a host.
 {{- if regexMatch `:[0-9]+$` $u.host -}}
 {{- $port = regexFind `[0-9]+$` $u.host -}}
 {{- end -}}
-{{- $uri := $u.path | default "/" -}}
+{{- /* The gateway serves one path, so a bare host gets it. */ -}}
+{{- $uri := $u.path -}}
+{{- if or (not $uri) (eq $uri "/") -}}
+{{- $uri = "/v1/ingest" -}}
+{{- end -}}
 {{- if $u.query -}}
 {{- $uri = printf "%s?%s" $uri $u.query -}}
 {{- end -}}
@@ -74,6 +78,11 @@ viaProxy: false
 Fluent Bit configuration. Records are buffered on the filesystem so memory
 stays bounded by storage.max_chunks_up whatever the gateway does; once the
 queue reaches storage.total_limit_size the oldest chunks are dropped.
+
+The gateway rejects a whole request over 1000 records or 1 MiB, on every
+retry. Each flush sends what arrived since the last one, so the throttle
+(at most 500 records per 5 second flush) and the 1M cap on each incoming
+request keep a burst from turning into a batch that can never be delivered.
 */}}
 {{- define "thoras.telemetryFluentBitConfig" -}}
 {{- $t := .Values.telemetry -}}
@@ -95,6 +104,13 @@ pipeline:
       port: {{ $t.containerPort | default 9880 }}
       storage.type: filesystem
       enable_health_endpoint: true
+      http_server.buffer_max_size: 1M
+  filters:
+    - name: throttle
+      match: "*"
+      rate: 100
+      window: 5
+      interval: 1s
   outputs:
     - name: http
       match: "*"
@@ -103,6 +119,7 @@ pipeline:
       uri: {{ $gw.uri | quote }}
       format: json
       json_date_key: false
+      compress: gzip
       header: Authorization Bearer ${TELEMETRY_TOKEN}
       tls: on
       tls.verify: on
