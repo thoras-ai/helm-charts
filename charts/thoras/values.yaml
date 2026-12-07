@@ -1199,7 +1199,7 @@ telemetry:
   podAnnotations: {}
   # Pod and Service labels, merged with the global labels.
   labels: {}
-  # Fluent Bit keeps at most about 16Mi of records in memory; the rest of the
+  # Fluent Bit keeps at most about 24Mi of records in memory; the rest of the
   # buffer stays on disk, so these limits hold through a gateway outage.
   resources:
     requests:

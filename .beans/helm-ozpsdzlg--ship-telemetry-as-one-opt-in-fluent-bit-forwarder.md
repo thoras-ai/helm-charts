@@ -34,7 +34,7 @@ THO-326 adds the in-cluster half of the telemetry pipeline. Thoras components pu
 - Probes use the http input's own `/health`. They report the listener, not delivery, so a gateway outage never restarts the pod.
 - The token is never generated, because Thoras issues one per cluster. It resolves through `thoras.secretPlan` as `existing` or `values`, and enabling telemetry without one fails the render.
 - `telemetry.endpoint` must be `https://`. TLS is verified. A URL without a path sends to `/v1/ingest`, the gateway's only path.
-- The gateway rejects a whole request over 1000 records or 1 MiB, and those rejections never succeed on retry (platform#5740). A throttle filter drops records past 100 a second averaged over 5 seconds, so a 5 second flush carries at most 500 records. The receiver also refuses incoming requests over 1M.
+- The gateway rejects a whole request over 1000 records or 1 MiB, and those rejections never succeed on retry (platform#5740). A throttle filter drops records past 50 a second averaged over 5 seconds, so a 5 second flush carries about 300 records at most. The receiver also refuses incoming requests over 1M, before or after decompression.
 - Requests are gzipped, which the gateway accepts.
 - Fluent Bit reads only `HTTP_PROXY`, whatever the target's scheme. The chart sets it from `telemetry.proxy`, then `proxy.httpsProxy`, then `proxy.httpProxy`.
 - The pod receives the global `env`, but not the proxy entries of `thoras.globalEnv`, because Fluent Bit ignores `HTTPS_PROXY`. A proxy URL without an http:// or https:// scheme fails the render.
@@ -51,7 +51,9 @@ THO-326 adds the in-cluster half of the telemetry pipeline. Thoras components pu
 ## Consequences
 - Data is lost when the pod is deleted or rescheduled, and when an outage outlasts the retries or the buffer.
 - The Fluent Bit image is third party and pulled from `cr.fluentbit.io`, not the Thoras registry. Customers that can't reach it mirror it with `telemetry.image`.
-- A burst past the throttle loses records. Very large records can still make a batch exceed 1 MiB, which the gateway then rejects on every retry until the retries run out.
+- A burst past the throttle loses records. Records averaging over about 3 KB can still make a batch exceed 1 MiB, which the gateway then rejects on every retry until the retries run out.
+- Nothing limits the send rate. Each URL path is a separate tag and request per flush, and a backlog is retried in bulk after an outage, so the gateway's 60 requests a minute can be exceeded. Its 429s are retried with backoff and count against the retry limit.
+- With the `cilium` flavor, an in-cluster proxy needs `telemetry.extraEgressRules`, because `toFQDNs` doesn't match in-cluster endpoints.
 - A revoked token is rejected on every retry, so data queued at revocation is held until the retries run out, then dropped.
 - The chart needs Fluent Bit 5.0.4 or later for the input health endpoint.
 - The `kubernetes` flavor can't restrict egress to the gateway's host name.

@@ -647,7 +647,7 @@ telemetry:
 
 If the gateway is unreachable, the forwarder keeps records in a disk buffer
 (`telemetry.bufferSizeMB`) and retries with backoff. Once the buffer is full it
-drops the oldest records. It also drops records arriving faster than about 100
+drops the oldest records. It also drops records arriving faster than about 50
 a second, which keeps each request inside the gateway's limits. Thoras itself is
 never affected.
 
@@ -656,7 +656,9 @@ Gateway traffic uses `proxy.httpsProxy` (or `proxy.httpProxy`) unless
 mirror it and set `telemetry.image.repository` if your nodes can't reach it.
 With `networkPolicy.enabled`, the forwarder accepts traffic only from its own
 namespace and reaches only DNS and the gateway (or proxy) port; see
-`telemetry.egressCidrs`. Telemetry can't be turned on with `fips.enabled`,
+`telemetry.egressCidrs`. With the `cilium` flavor, an in-cluster proxy needs a
+rule in `telemetry.extraEgressRules`, because the policy matches the proxy's
+host name, which doesn't cover in-cluster endpoints. Telemetry can't be turned on with `fips.enabled`,
 because the Fluent Bit image is not a FIPS build.
 
 When turning it on for an existing release, upgrade with

@@ -43,8 +43,8 @@ scheme, and tunnels HTTPS through it with CONNECT.
 {{- define "thoras.telemetryProxy" -}}
 {{- $proxy := .Values.proxy | default dict -}}
 {{- with coalesce (.Values.telemetry).proxy $proxy.httpsProxy $proxy.httpProxy -}}
-{{- $u := urlParse (toString .) -}}
-{{- if or (not (has $u.scheme (list "http" "https"))) (not $u.hostname) -}}
+{{- /* Checked before urlParse, which errors on some scheme-less values. */ -}}
+{{- if or (not (regexMatch `^https?://` (toString .))) (not (urlParse (toString .)).hostname) -}}
 {{- fail (printf "telemetry needs a proxy URL with an http:// or https:// scheme and a host, got %q: set telemetry.proxy" (toString .)) -}}
 {{- end -}}
 {{- . -}}
@@ -81,8 +81,9 @@ queue reaches storage.total_limit_size the oldest chunks are dropped.
 
 The gateway rejects a whole request over 1000 records or 1 MiB, on every
 retry. Each flush sends what arrived since the last one, so the throttle
-(at most 500 records per 5 second flush) and the 1M cap on each incoming
-request keep a burst from turning into a batch that can never be delivered.
+(about 50 records a second) and the 1M cap on each incoming request, before
+and after decompression, keep a burst from turning into a batch that can never
+be delivered.
 */}}
 {{- define "thoras.telemetryFluentBitConfig" -}}
 {{- $t := .Values.telemetry -}}
@@ -105,10 +106,11 @@ pipeline:
       storage.type: filesystem
       enable_health_endpoint: true
       http_server.buffer_max_size: 1M
+      http_server.max_decoded_body_size: 1M
   filters:
     - name: throttle
       match: "*"
-      rate: 100
+      rate: 50
       window: 5
       interval: 1s
   outputs:

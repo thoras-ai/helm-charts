@@ -186,10 +186,10 @@ tests:
     asserts:
       - matchRegex:
           path: data["fluent-bit.yaml"]
-          pattern: 'name: throttle\n\s+match: "\*"\n\s+rate: 100\n\s+window: 5'
+          pattern: 'name: throttle\n\s+match: "\*"\n\s+rate: 50\n\s+window: 5'
       - matchRegex:
           path: data["fluent-bit.yaml"]
-          pattern: 'http_server\.buffer_max_size: 1M'
+          pattern: 'http_server\.buffer_max_size: 1M\n\s+http_server\.max_decoded_body_size: 1M'
       - matchRegex:
           path: data["fluent-bit.yaml"]
           pattern: 'compress: gzip'
@@ -603,6 +603,16 @@ tests:
           any: true
           content:
             name: HTTPS_PROXY
+
+  - it: Fails on an IP proxy without a scheme
+    templates:
+      - telemetry/deployment.yaml
+    set:
+      telemetry:
+        proxy: 10.0.0.5:3128
+    asserts:
+      - failedTemplate:
+          errorMessage: 'telemetry needs a proxy URL with an http:// or https:// scheme and a host, got "10.0.0.5:3128": set telemetry.proxy'
 
   - it: Fails on a proxy without a scheme
     templates:
