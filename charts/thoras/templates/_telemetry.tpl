@@ -46,9 +46,11 @@ scheme, and tunnels HTTPS through it with CONNECT.
 {{- $root := . -}}
 {{- $proxy := .Values.proxy | default dict -}}
 {{- with coalesce (.Values.telemetry).proxy $proxy.httpsProxy $proxy.httpProxy -}}
-{{- /* Checked before urlParse, which errors on some scheme-less values. */ -}}
-{{- if or (not (regexMatch `^https?://` (toString .))) (not (urlParse (toString .)).hostname) -}}
-{{- fail (printf "telemetry needs a proxy URL with an http:// or https:// scheme and a host, got %q: set telemetry.proxy" (toString .)) -}}
+{{- /* Checked strictly before urlParse, whose parse errors quote the whole
+       URL, credentials included. */ -}}
+{{- if not (regexMatch `^https?://(([A-Za-z0-9._~!$&'()*+,;=:-]|%[0-9A-Fa-f]{2})+@)?([A-Za-z0-9.-]+|\[[0-9A-Fa-f:.]+\])(:[0-9]+)?/?$` (toString .)) -}}
+{{- /* The URL is left out of the message: it may carry credentials. */ -}}
+{{- fail "telemetry needs a proxy URL with an http:// or https:// scheme and a host: set telemetry.proxy" -}}
 {{- end -}}
 {{- /* Fluent Bit sends proxy credentials before the gateway's TLS starts, and
        logs them in clear at debug and trace. */ -}}
@@ -57,8 +59,14 @@ scheme, and tunnels HTTPS through it with CONNECT.
 {{- fail "telemetry needs an https:// proxy URL to send proxy credentials: over http:// they cross the network in clear. Set telemetry.proxy" -}}
 {{- end -}}
 {{- $levels := list (($root.Values.telemetry).logLevel | default "info") -}}
+{{- $levelFromRef := false -}}
 {{- range $root.Values.env -}}
-{{- if eq (toString .name) "FLB_LOG_LEVEL" -}}{{- $levels = append $levels (toString .value) -}}{{- end -}}
+{{- if eq (toString .name) "FLB_LOG_LEVEL" -}}
+{{- if .valueFrom -}}{{- $levelFromRef = true -}}{{- else -}}{{- $levels = append $levels (toString .value) -}}{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- if and $u.userinfo $levelFromRef -}}
+{{- fail "FLB_LOG_LEVEL in env uses valueFrom, so its level can't be checked: set it as a literal value while the telemetry proxy URL carries credentials" -}}
 {{- end -}}
 {{- $verbose := false -}}
 {{- range $levels -}}
@@ -78,12 +86,14 @@ host name.
 */}}
 {{- define "thoras.telemetryBypassesProxy" -}}
 {{- $noProxy := coalesce (.Values.telemetry).noProxy (.Values.proxy | default dict).noProxy -}}
-{{- if eq (trim (toString $noProxy)) "*" -}}
+{{- /* Fluent Bit compares the whole value to "*" exactly, and trims only
+       spaces from each listed entry. */ -}}
+{{- if eq (toString $noProxy) "*" -}}
 true
 {{- else if $noProxy -}}
 {{- $host := (include "thoras.telemetryGateway" . | fromYaml).host -}}
 {{- range splitList "," (toString $noProxy) -}}
-{{- if eq (trim .) $host -}}true{{- end -}}
+{{- if eq (trimAll " " .) $host -}}true{{- end -}}
 {{- end -}}
 {{- end -}}
 {{- end -}}

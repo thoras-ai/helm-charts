@@ -656,8 +656,10 @@ never affected.
 
 Gateway traffic uses `proxy.httpsProxy` (or `proxy.httpProxy`) unless
 `telemetry.proxy` is set. A proxy URL with credentials must be `https://`, and
-`telemetry.logLevel` must stay at `info` or lower, because Fluent Bit logs the
-credentials at `debug` and `trace`. The Fluent Bit image comes from `cr.fluentbit.io`;
+`telemetry.logLevel`, and any `FLB_LOG_LEVEL` in the global `env`, must stay at
+`info` or lower, because Fluent Bit logs the credentials at `debug` and
+`trace`. An `FLB_LOG_LEVEL` set with `valueFrom` can't be checked, so it isn't
+accepted alongside proxy credentials. The Fluent Bit image comes from `cr.fluentbit.io`;
 mirror it and set `telemetry.image.repository` if your nodes can't reach it.
 With `networkPolicy.enabled`, the forwarder accepts traffic only from its own
 namespace and reaches only DNS and the gateway (or proxy) port; see

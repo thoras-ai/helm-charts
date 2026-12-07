@@ -1173,7 +1173,8 @@ telemetry:
     secretKey: telemetry-token
   # Proxy for gateway traffic, as http://host:port or https://host:port.
   # Credentials (user:pass@) need an https:// proxy and a logLevel of info or
-  # lower, also in any FLB_LOG_LEVEL set through the global env. Empty uses proxy.httpsProxy, then proxy.httpProxy.
+  # lower, also in any FLB_LOG_LEVEL set through the global env, which must then
+  # be a literal value rather than valueFrom. Empty uses proxy.httpsProxy, then proxy.httpProxy.
   proxy: ""
   # Hosts that bypass the proxy, comma-separated. Empty uses proxy.noProxy.
   # Fluent Bit matches each entry against the whole host name only: suffixes

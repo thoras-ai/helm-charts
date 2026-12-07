@@ -622,7 +622,7 @@ tests:
         proxy: 10.0.0.5:3128
     asserts:
       - failedTemplate:
-          errorMessage: 'telemetry needs a proxy URL with an http:// or https:// scheme and a host, got "10.0.0.5:3128": set telemetry.proxy'
+          errorMessage: "telemetry needs a proxy URL with an http:// or https:// scheme and a host: set telemetry.proxy"
 
   - it: Fails on a proxy without a scheme
     templates:
@@ -632,7 +632,7 @@ tests:
         proxy: proxy.internal:3128
     asserts:
       - failedTemplate:
-          errorMessage: 'telemetry needs a proxy URL with an http:// or https:// scheme and a host, got "proxy.internal:3128": set telemetry.proxy'
+          errorMessage: "telemetry needs a proxy URL with an http:// or https:// scheme and a host: set telemetry.proxy"
 
   - it: Hands an existing-Secret token to config-controller from that Secret
     templates:
@@ -893,3 +893,60 @@ tests:
               - ports:
                   - port: "443"
                     protocol: TCP
+
+  - it: Fails on proxy credentials when FLB_LOG_LEVEL comes from valueFrom
+    templates:
+      - telemetry/deployment.yaml
+    set:
+      env:
+        - name: FLB_LOG_LEVEL
+          valueFrom:
+            configMapKeyRef:
+              name: logging
+              key: level
+      telemetry:
+        proxy: https://user:pass@proxy.internal:3128
+    asserts:
+      - failedTemplate:
+          errorMessage: "FLB_LOG_LEVEL in env uses valueFrom, so its level can't be checked: set it as a literal value while the telemetry proxy URL carries credentials"
+
+  - it: Keeps the proxy route when NO_PROXY is a star padded with spaces
+    templates:
+      - telemetry/network-policy.yaml
+    set:
+      networkPolicy:
+        enabled: true
+        flavor: cilium
+      telemetry:
+        proxy: http://proxy.internal:3128
+        noProxy: " * "
+    asserts:
+      - contains:
+          path: spec.egress
+          content:
+            toFQDNs:
+              - matchName: proxy.internal
+            toPorts:
+              - ports:
+                  - port: "3128"
+                    protocol: TCP
+
+  - it: Leaves the proxy URL out of the scheme error
+    templates:
+      - telemetry/deployment.yaml
+    set:
+      telemetry:
+        proxy: ftp://user:secret@proxy.internal:21
+    asserts:
+      - failedTemplate:
+          errorMessage: "telemetry needs a proxy URL with an http:// or https:// scheme and a host: set telemetry.proxy"
+
+  - it: Leaves the proxy URL out of the error for a malformed password
+    templates:
+      - telemetry/deployment.yaml
+    set:
+      telemetry:
+        proxy: https://user:p%zz@proxy.internal:3128
+    asserts:
+      - failedTemplate:
+          errorMessage: "telemetry needs a proxy URL with an http:// or https:// scheme and a host: set telemetry.proxy"
