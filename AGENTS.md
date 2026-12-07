@@ -65,8 +65,7 @@ helm unittest ./charts/thoras-console --chart-tests-path ./charts/thoras-console
   (TimescaleDB plus blob-service, `collector/`), dashboard (with an oauth2-proxy
   sidecar, htpasswd or OIDC), forecast worker, worker, config controller (seeds
   credentials, migrates pre-5.0 Secrets, drives ordered rollouts), MCP server
-  (`mcp/`), optional monitor, optional telemetry forwarder (Fluent Bit,
-  `telemetry/`).
+  (`mcp/`), optional monitor.
 - CRDs in `templates/crd/`: AIScaleTarget, ClusterAIScaleTemplate,
   DaemonSetAutoscaler. They are copied from platform after its
   `make update-crd`.
