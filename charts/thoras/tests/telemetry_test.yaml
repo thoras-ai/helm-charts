@@ -281,14 +281,12 @@ tests:
           value: http
 
   # Helm stops at the first failing template, deepest paths first in reverse
-  # order, and worker/deployment.yaml reads the secret plan before any
-  # telemetry template does.
-  - it: Fails without a token
+  # order, and worker/deployment.yaml always renders and reads the secret plan
+  # before any telemetry template does, so the failure is reported there.
+  - it: Fails the whole render without a token
     templates:
-      - telemetry/deployment.yaml
+      - worker/deployment.yaml
     set:
-      thorasWorker:
-        enabled: false
       telemetry:
         token: ""
     asserts:
