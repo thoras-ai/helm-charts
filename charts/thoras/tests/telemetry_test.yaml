@@ -280,10 +280,15 @@ tests:
           path: spec.ports[0].targetPort
           value: http
 
+  # Helm stops at the first failing template, deepest paths first in reverse
+  # order, and worker/deployment.yaml reads the secret plan before any
+  # telemetry template does.
   - it: Fails without a token
     templates:
       - telemetry/deployment.yaml
     set:
+      thorasWorker:
+        enabled: false
       telemetry:
         token: ""
     asserts:
@@ -314,9 +319,11 @@ tests:
       - failedTemplate:
           errorMessage: "telemetry.existingSecret.secretKey is required when secretName is set"
 
+  # telemetry/deployment.yaml renders before the ConfigMap and parses the
+  # endpoint for its config checksum, so the render stops there.
   - it: Fails without an endpoint
     templates:
-      - telemetry/configmap.yaml
+      - telemetry/deployment.yaml
     set:
       telemetry:
         endpoint: ""
@@ -326,7 +333,7 @@ tests:
 
   - it: Fails on a plain HTTP endpoint
     templates:
-      - telemetry/configmap.yaml
+      - telemetry/deployment.yaml
     set:
       telemetry:
         endpoint: http://telemetry.example.com/v1/ingest
