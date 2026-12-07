@@ -66,6 +66,11 @@ spec:
           - name: NO_PROXY
             value: {{ . | quote }}
           {{- end }}
+          {{- /* The global env only, not thoras.globalEnv: its proxy entries set
+                 HTTPS_PROXY, which Fluent Bit ignores. */}}
+          {{- with .Values.env }}
+          {{- toYaml . | nindent 10 }}
+          {{- end }}
         ports:
         - name: http
           containerPort: {{ $t.containerPort | default 9880 }}

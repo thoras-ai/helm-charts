@@ -1189,11 +1189,18 @@ telemetry:
   retryLimit: 60
   # Address the receiver binds to. Set "::" on IPv6-only clusters.
   listen: "0.0.0.0"
+  # Port the receiver listens on in the pod.
   containerPort: 9880
+  # Port of the thoras-telemetry Service that Thoras components send to.
   port: 80
+  # Fluent Bit log level: error, warn, info, debug or trace.
   logLevel: info
+  # Pod annotations, merged over the global podAnnotations.
   podAnnotations: {}
+  # Pod and Service labels, merged with the global labels.
   labels: {}
+  # Fluent Bit keeps at most about 16Mi of records in memory; the rest of the
+  # buffer stays on disk, so these limits hold through a gateway outage.
   resources:
     requests:
       cpu: 10m
@@ -1214,6 +1221,8 @@ telemetry:
   # instead and uses this only when the host is an IP address.
   egressCidrs:
     - 0.0.0.0/0
+  # Extra rules appended to the forwarder's network policy, in the policy
+  # flavor's own format. A proxy that egressCidrs doesn't cover goes here.
   extraEgressRules: []
   extraIngressRules: []
 

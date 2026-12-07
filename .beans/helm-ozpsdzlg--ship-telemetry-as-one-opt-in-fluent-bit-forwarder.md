@@ -34,6 +34,7 @@ THO-326 adds the in-cluster half of the telemetry pipeline. Thoras components pu
 - The token is never generated, because Thoras issues one per cluster. It resolves through `thoras.secretPlan` as `existing` or `values`, and enabling telemetry without one fails the render.
 - `telemetry.endpoint` must be `https://`. TLS is verified.
 - Fluent Bit reads only `HTTP_PROXY`, whatever the target's scheme. The chart sets it from `telemetry.proxy`, then `proxy.httpsProxy`, then `proxy.httpProxy`.
+- The pod receives the global `env`, but not the proxy entries of `thoras.globalEnv`, because Fluent Bit ignores `HTTPS_PROXY`. A proxy URL without an http:// or https:// scheme fails the render.
 - Network policies allow ingress from the namespace and egress only to DNS and the gateway, or the proxy when one is set. The `kubernetes` flavor allows the port to `telemetry.egressCidrs`, default any address. The `cilium` flavor matches the host with `toFQDNs` and uses the CIDRs only when the host is an IP.
 - `telemetry.enabled` with `fips.enabled` fails the render.
 

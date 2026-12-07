@@ -10,6 +10,10 @@ set:
     enabled: true
   thorasMcp:
     enabled: true
+  telemetry:
+    enabled: true
+    endpoint: https://telemetry.example.com/v1/ingest
+    token: hunter2
 tests:
   - it: Object type correct
     asserts:

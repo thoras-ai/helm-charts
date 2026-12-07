@@ -425,3 +425,228 @@ tests:
               - ports:
                   - port: "3128"
                     protocol: TCP
+
+  - it: Applies the receiver and delivery settings to the Fluent Bit config
+    templates:
+      - telemetry/configmap.yaml
+      - telemetry/deployment.yaml
+      - telemetry/service.yaml
+    set:
+      telemetry:
+        listen: "::"
+        containerPort: 9999
+        port: 8080
+        logLevel: debug
+        retryLimit: 10
+    asserts:
+      - matchRegex:
+          path: data["fluent-bit.yaml"]
+          pattern: 'listen: "::"\n\s+port: 9999'
+        template: telemetry/configmap.yaml
+      - matchRegex:
+          path: data["fluent-bit.yaml"]
+          pattern: 'log_level: debug'
+        template: telemetry/configmap.yaml
+      - matchRegex:
+          path: data["fluent-bit.yaml"]
+          pattern: 'retry_limit: 10\n'
+        template: telemetry/configmap.yaml
+      - equal:
+          path: spec.template.spec.containers[0].ports[0].containerPort
+          value: 9999
+        template: telemetry/deployment.yaml
+      - equal:
+          path: spec.ports[0].port
+          value: 8080
+        template: telemetry/service.yaml
+
+  - it: Listens on all IPv4 addresses at info level by default
+    templates:
+      - telemetry/configmap.yaml
+    asserts:
+      - matchRegex:
+          path: data["fluent-bit.yaml"]
+          pattern: 'listen: "0\.0\.0\.0"\n\s+port: 9880'
+      - matchRegex:
+          path: data["fluent-bit.yaml"]
+          pattern: 'log_level: info'
+
+  - it: Sets conservative default resources
+    templates:
+      - telemetry/deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].resources
+          value:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              memory: 128Mi
+
+  - it: Applies component scheduling, annotations and labels
+    templates:
+      - telemetry/deployment.yaml
+    set:
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: pool
+                    operator: In
+                    values: [system]
+      telemetry:
+        useGlobalAffinity: false
+        priorityClassName: telemetry-low
+        topologySpreadConstraints:
+          - maxSkew: 1
+            topologyKey: kubernetes.io/hostname
+            whenUnsatisfiable: ScheduleAnyway
+            labelSelector:
+              matchLabels:
+                app: thoras-telemetry
+        podAnnotations:
+          example.com/owner: platform
+        labels:
+          team: platform
+    asserts:
+      - notExists:
+          path: spec.template.spec.affinity
+      - equal:
+          path: spec.template.spec.priorityClassName
+          value: telemetry-low
+      - equal:
+          path: spec.template.spec.topologySpreadConstraints[0].topologyKey
+          value: kubernetes.io/hostname
+      - equal:
+          path: spec.template.metadata.annotations["example.com/owner"]
+          value: platform
+      - equal:
+          path: spec.template.metadata.labels.team
+          value: platform
+
+  - it: Applies the global affinity by default
+    templates:
+      - telemetry/deployment.yaml
+    set:
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: pool
+                    operator: In
+                    values: [system]
+    asserts:
+      - exists:
+          path: spec.template.spec.affinity.nodeAffinity
+
+  - it: Prefers telemetry.noProxy over the global noProxy
+    templates:
+      - telemetry/deployment.yaml
+    set:
+      proxy:
+        httpsProxy: http://proxy.internal:3128
+        noProxy: .cluster.local
+      telemetry:
+        noProxy: gw.internal
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: NO_PROXY
+            value: gw.internal
+
+  - it: Passes the global env through without HTTPS_PROXY
+    templates:
+      - telemetry/deployment.yaml
+    set:
+      env:
+        - name: CUSTOM_VAR
+          value: custom-value
+      proxy:
+        httpsProxy: http://proxy.internal:3128
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: CUSTOM_VAR
+            value: custom-value
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          any: true
+          content:
+            name: HTTPS_PROXY
+
+  - it: Fails on a proxy without a scheme
+    templates:
+      - telemetry/deployment.yaml
+    set:
+      telemetry:
+        proxy: proxy.internal:3128
+    asserts:
+      - failedTemplate:
+          errorMessage: 'telemetry needs a proxy URL with an http:// or https:// scheme and a host, got "proxy.internal:3128": set telemetry.proxy'
+
+  - it: Hands an existing-Secret token to config-controller from that Secret
+    templates:
+      - config-controller/configmap.yaml
+    set:
+      telemetry:
+        token: ""
+        existingSecret:
+          secretName: my-telemetry-token
+          secretKey: token
+    asserts:
+      - matchRegex:
+          path: data["config-controller.yaml"]
+          pattern: '- name: telemetry-token\n\s+source: provided\n\s+path: /etc/thoras/provided/telemetry-token\n\s+consumedFrom:\n\s+secret: my-telemetry-token\n\s+key: token'
+
+  - it: Renders no network policy when network policies are off
+    templates:
+      - telemetry/network-policy.yaml
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: Allows only DNS and extra rules when egressCidrs is empty
+    templates:
+      - telemetry/network-policy.yaml
+    set:
+      networkPolicy:
+        enabled: true
+      telemetry:
+        egressCidrs: []
+        extraEgressRules:
+          - to:
+              - ipBlock:
+                  cidr: 192.0.2.10/32
+            ports:
+              - port: 443
+                protocol: TCP
+        extraIngressRules:
+          - from:
+              - namespaceSelector:
+                  matchLabels:
+                    kubernetes.io/metadata.name: monitoring
+    asserts:
+      - lengthEqual:
+          path: spec.egress
+          count: 2
+      - contains:
+          path: spec.egress
+          content:
+            to:
+              - ipBlock:
+                  cidr: 192.0.2.10/32
+            ports:
+              - port: 443
+                protocol: TCP
+      - contains:
+          path: spec.ingress
+          content:
+            from:
+              - namespaceSelector:
+                  matchLabels:
+                    kubernetes.io/metadata.name: monitoring

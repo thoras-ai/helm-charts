@@ -38,7 +38,13 @@ scheme, and tunnels HTTPS through it with CONNECT.
 */}}
 {{- define "thoras.telemetryProxy" -}}
 {{- $proxy := .Values.proxy | default dict -}}
-{{- with coalesce (.Values.telemetry).proxy $proxy.httpsProxy $proxy.httpProxy -}}{{ . }}{{- end -}}
+{{- with coalesce (.Values.telemetry).proxy $proxy.httpsProxy $proxy.httpProxy -}}
+{{- $u := urlParse (toString .) -}}
+{{- if or (not (has $u.scheme (list "http" "https"))) (not $u.hostname) -}}
+{{- fail (printf "telemetry needs a proxy URL with an http:// or https:// scheme and a host, got %q: set telemetry.proxy" (toString .)) -}}
+{{- end -}}
+{{- . -}}
+{{- end -}}
 {{- end -}}
 
 {{/*
