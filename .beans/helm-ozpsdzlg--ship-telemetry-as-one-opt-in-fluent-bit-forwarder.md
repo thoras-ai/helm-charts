@@ -27,7 +27,7 @@ refs:
 ---
 
 ## Context
-THO-326 adds the in-cluster half of the telemetry pipeline. Thoras components push records to a forwarder in the chart, which sends them to the ingest gateway built in THO-324. Telemetry must never affect Thoras, and must send nothing unless the customer opts in.
+THO-326 adds the in-cluster half of the telemetry pipeline. Thoras components will push records to a forwarder in the chart, which sends them to the ingest gateway built in THO-324. Telemetry must never affect Thoras, and must send nothing unless the customer opts in.
 
 ## Decision
 - `telemetry.enabled` is false by default. When it is off, the chart renders no telemetry objects and the rendered output is unchanged.
@@ -35,11 +35,12 @@ THO-326 adds the in-cluster half of the telemetry pipeline. Thoras components pu
 - Records are buffered on an emptyDir. Fluent Bit's queue is capped at `telemetry.bufferSizeMB`; past the cap the oldest chunks are dropped. The emptyDir `sizeLimit` is twice the cap, so the kubelet never evicts the pod for its buffer.
 - Memory is bounded by filesystem storage with `storage.max_chunks_up: 8` and `storage.backlog.mem_limit: 8M`.
 - Network errors and 5xx responses are retried `telemetry.retryLimit` times (default 60), backing off from 5 seconds to 5 minutes. That covers an outage of roughly two hours.
-- A 429, or a 503 with Retry-After, waits for Retry-After without using a retry. Every other 4xx drops the batch at once; Fluent Bit 5.2.1 `out_http` has no setting to change that.
+- The output sets `throttle: on`, with a cooldown from 5 to 300 seconds. A 429, or a 503 with Retry-After, then waits for Retry-After without using a retry. With `throttle` off, Fluent Bit would treat a 429 as an ordinary retry.
+- A 408 is retried like a 5xx. Every other 4xx drops the batch at once; Fluent Bit 5.2.1 `out_http` has no setting to change that.
 - Probes use the http input's own `/health`. They report the listener, not delivery, so a gateway outage never restarts the pod.
 - The token is never generated, because Thoras issues one per cluster. It resolves through `thoras.secretPlan` as `existing` or `values`, and enabling telemetry without one fails the render.
 - `telemetry.endpoint` must be `https://` with no path or `/v1/ingest`, the gateway's only path, and no credentials or query string. Any other path would get a 4xx and lose every batch.
-- TLS is always verified against the image's CA bundle. The chart has no custom CA option, so a TLS-intercepting proxy is not supported.
+- TLS is always verified against the image's CA bundle, including the gateway's host name (`tls.verify_hostname`, off by default in Fluent Bit). The chart has no custom CA option, so a TLS-intercepting proxy is not supported.
 - The gateway rejects a whole request over 1000 records or 1 MiB, and those rejections never succeed on retry (platform#5740). A throttle filter drops records past 50 a second averaged over 5 seconds, so a 5 second flush carries about 300 records at most. The receiver also refuses incoming requests over 1M, before or after decompression.
 - Requests are gzipped, which the gateway accepts.
 - Fluent Bit reads only `HTTP_PROXY`, whatever the target's scheme. The chart sets it from `telemetry.proxy`, then `proxy.httpsProxy`, then `proxy.httpProxy`.
@@ -48,6 +49,8 @@ THO-326 adds the in-cluster half of the telemetry pipeline. Thoras components pu
 - The forwarder ignores the global `priorityClassName`, so it never preempts other pods unless `telemetry.priorityClassName` is set.
 - `telemetry.resources` falls back to its defaults in the template, so a `--reuse-values` upgrade still gets requests and a memory limit.
 - The pod receives the global `env`, but not the proxy entries of `thoras.globalEnv`, because Fluent Bit ignores `HTTPS_PROXY`. A proxy URL without an http:// or https:// scheme fails the render.
+- Proxy credentials need an `https://` proxy, because Fluent Bit sends them before the gateway's TLS starts. They also need `telemetry.logLevel` at `info` or lower, because Fluent Bit 5.2.1 logs the proxy URL and password at `debug`. Either violation fails the render.
+- When a `NO_PROXY` entry equals the gateway host, Fluent Bit connects directly, and the network policies allow the gateway instead of the proxy.
 - Network policies allow ingress from the namespace and egress only to DNS and the gateway, or the proxy when one is set. The `kubernetes` flavor allows the port to `telemetry.egressCidrs`, default any IPv4 or IPv6 address. The `cilium` flavor matches the host with `toFQDNs` and uses the CIDRs only when the host is an IP.
 - `telemetry.enabled` with `fips.enabled` fails the render.
 
@@ -69,10 +72,12 @@ THO-326 adds the in-cluster half of the telemetry pipeline. Thoras components pu
 - With the `cilium` flavor, an in-cluster proxy needs `telemetry.extraEgressRules`, because `toFQDNs` doesn't match in-cluster endpoints.
 - A revoked or wrong token gets 401, which drops each batch at once. With config-controller off, a changed token needs a manual restart of the forwarder.
 - `NO_PROXY` entries match whole host names only.
-- The chart needs Fluent Bit 5.0.4 or later for the input health endpoint.
+- The chart needs Fluent Bit 5.2 or later, for the input health endpoint and the output `throttle` setting.
+- Fluent Bit has no setting to cap the bytes in an outgoing request; a chunk closes near 2 MB. Only small records keep a batch under the gateway's 1 MiB.
+- Proxy credentials appear in the Deployment's `HTTP_PROXY` value, as the global proxy settings do on every Thoras component.
 - The `kubernetes` flavor can't restrict egress to the gateway's host name.
 - The listener binds `0.0.0.0` by default. IPv6-only clusters, and dual-stack clusters whose pods use IPv6 first, set `telemetry.listen: "::"`.
 
 ## Provenance
-Stated: THO-326 sets the Deployment, off by default, no host access, buffering with retry, drop when full, and the NetworkPolicy scope. The gateway path, request limits, gzip support and which statuses never succeed on retry come from platform#5740. Fluent Bit's proxy, buffering, retry, tagging and health behaviour comes from its documentation and the v5.2.1 source (`plugins/out_http/http.c`, `plugins/in_http/http_prot.c`, `src/flb_upstream.c`).
+Stated: THO-326 sets the Deployment, off by default, no host access, buffering with retry, drop when full, and the NetworkPolicy scope. The gateway path, request limits, gzip support and which statuses never succeed on retry come from platform#5740. Fluent Bit's proxy, buffering, retry, tagging and health behaviour comes from its documentation and the v5.2.1 source (`plugins/out_http/http.c`, `plugins/in_http/http_prot.c`, `src/flb_upstream.c`, `src/flb_output.c`, `src/flb_http_client.c`, `src/flb_input_chunk.c`).
 Inferred: the retry, buffer, memory and throttle numbers, the PVC, health-check, priority class and CA choices, the FIPS refusal and the `0.0.0.0` default were chosen in this change.

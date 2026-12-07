@@ -631,9 +631,10 @@ startup snapshots, to Thoras. It is off by default: with
 `telemetry.enabled: false` the chart deploys nothing for it and nothing is
 sent. Leave it off on air-gapped installs.
 
-When on, the chart runs one Fluent Bit pod, `thoras-telemetry`. Thoras
-components push records to its Service, and it forwards them over HTTPS to the
-Thoras ingest gateway. It needs no host access, no extra privileges and no
+When on, the chart runs one Fluent Bit pod, `thoras-telemetry`, which forwards
+records posted to its Service over HTTPS to the Thoras ingest gateway. Turning
+it on deploys the forwarder only: Thoras components send records once they
+support telemetry, as listed in the release notes. It needs no host access, no extra privileges and no
 Kubernetes API access, and it does not tail node logs.
 
 ```yaml
@@ -647,20 +648,23 @@ telemetry:
 
 If the gateway is unreachable or answers 5xx, the forwarder keeps records in a
 disk buffer (`telemetry.bufferSizeMB`) and retries with backoff. A 4xx other
-than 429, such as a revoked token, drops that batch without retrying. Once the buffer is full it
-drops the oldest records. It also drops records arriving faster than about 50
-a second, which keeps each request inside the gateway's limits. Thoras itself is
+than 408 or 429, such as a revoked token, drops that batch without retrying. A
+429 waits for the gateway's Retry-After. Once the buffer is full it drops the
+oldest records. It also drops records arriving faster than about 50 a second,
+which keeps each request under the gateway's 1000-record limit. Thoras itself is
 never affected.
 
 Gateway traffic uses `proxy.httpsProxy` (or `proxy.httpProxy`) unless
-`telemetry.proxy` is set. The Fluent Bit image comes from `cr.fluentbit.io`;
+`telemetry.proxy` is set. A proxy URL with credentials must be `https://`, and
+`telemetry.logLevel` must stay at `info` or lower, because Fluent Bit logs the
+credentials at `debug` and `trace`. The Fluent Bit image comes from `cr.fluentbit.io`;
 mirror it and set `telemetry.image.repository` if your nodes can't reach it.
 With `networkPolicy.enabled`, the forwarder accepts traffic only from its own
 namespace and reaches only DNS and the gateway (or proxy) port; see
 `telemetry.egressCidrs`. With the `cilium` flavor, an in-cluster proxy needs a
 rule in `telemetry.extraEgressRules`, because the policy matches the proxy's
-host name, which doesn't cover in-cluster endpoints. Telemetry can't be turned on with `fips.enabled`,
-because the Fluent Bit image is not a FIPS build.
+host name, which doesn't cover in-cluster endpoints. Telemetry can't be turned
+on with `fips.enabled`, because the Fluent Bit image is not a FIPS build.
 
 When turning it on for an existing release, upgrade with
 `--reset-then-reuse-values` rather than `--reuse-values`, so the new
@@ -1210,7 +1214,7 @@ cmctl renew thoras-timescale-tls -n thoras   # or: kubectl delete secret thoras-
 | telemetry.proxy                     | String  | ""                                | Proxy for gateway traffic. Empty uses `proxy.httpsProxy`, then `proxy.httpProxy`                |
 | telemetry.noProxy                   | String  | ""                                | Hosts that bypass the proxy. Empty uses `proxy.noProxy`                                         |
 | telemetry.image.repository          | String  | cr.fluentbit.io/fluent/fluent-bit | Fluent Bit image                                                                                |
-| telemetry.image.tag                 | String  | 5.2.1                             | Fluent Bit image tag. Needs 5.0.4 or later                                                      |
+| telemetry.image.tag                 | String  | 5.2.1                             | Fluent Bit image tag. Needs 5.2 or later                                                        |
 | telemetry.image.pullSecrets         | List    | []                                | Image pull Secret names for a private mirror                                                    |
 | telemetry.bufferSizeMB              | Number  | 128                               | Disk buffer for undelivered records, in MB. The oldest records are dropped when it is full      |
 | telemetry.retryLimit                | Number  | 60                                | Delivery attempts per batch for network errors and 5xx, backing off from 5 seconds to 5 minutes |

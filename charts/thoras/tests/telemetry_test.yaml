@@ -158,7 +158,10 @@ tests:
           pattern: 'header: Authorization Bearer \$\{TELEMETRY_TOKEN\}'
       - matchRegex:
           path: data["fluent-bit.yaml"]
-          pattern: 'tls: on\n\s+tls\.verify: on'
+          pattern: 'tls: on\n\s+tls\.verify: on\n\s+tls\.verify_hostname: on\n\s+tls\.vhost: "telemetry\.example\.com"'
+      - matchRegex:
+          path: data["fluent-bit.yaml"]
+          pattern: 'throttle: on\n\s+throttle\.base: 5\n\s+throttle\.cap: 300'
       - matchRegex:
           path: data["fluent-bit.yaml"]
           pattern: 'retry_limit: 60\n\s+storage\.total_limit_size: 128M'
@@ -747,3 +750,101 @@ tests:
               memory: 32Mi
             limits:
               memory: 128Mi
+
+  - it: Fails on proxy credentials over http
+    templates:
+      - telemetry/deployment.yaml
+    set:
+      telemetry:
+        proxy: http://user:pass@proxy.internal:3128
+    asserts:
+      - failedTemplate:
+          errorMessage: "telemetry needs an https:// proxy URL to send proxy credentials: over http:// they cross the network in clear. Set telemetry.proxy"
+
+  - it: Fails on proxy credentials at debug log level
+    templates:
+      - telemetry/deployment.yaml
+    set:
+      telemetry:
+        proxy: https://user:pass@proxy.internal:3128
+        logLevel: debug
+    asserts:
+      - failedTemplate:
+          errorMessage: "telemetry.logLevel debug and trace write the proxy credentials to the log: use info or lower while the proxy URL carries credentials"
+
+  - it: Sends proxy credentials over an https proxy at info level
+    templates:
+      - telemetry/deployment.yaml
+    set:
+      telemetry:
+        proxy: https://user:pass@proxy.internal:3128
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: HTTP_PROXY
+            value: https://user:pass@proxy.internal:3128
+
+  - it: Allows the gateway instead of the proxy when NO_PROXY names the gateway
+    templates:
+      - telemetry/network-policy.yaml
+    set:
+      networkPolicy:
+        enabled: true
+      proxy:
+        httpsProxy: http://proxy.internal:3128
+        noProxy: "localhost, telemetry.example.com"
+    asserts:
+      - contains:
+          path: spec.egress
+          content:
+            to:
+              - ipBlock:
+                  cidr: 0.0.0.0/0
+              - ipBlock:
+                  cidr: ::/0
+            ports:
+              - port: 443
+                protocol: TCP
+
+  - it: Matches the gateway by name in cilium when NO_PROXY names it
+    templates:
+      - telemetry/network-policy.yaml
+    set:
+      networkPolicy:
+        enabled: true
+        flavor: cilium
+      telemetry:
+        proxy: http://proxy.internal:3128
+        noProxy: telemetry.example.com
+    asserts:
+      - contains:
+          path: spec.egress
+          content:
+            toFQDNs:
+              - matchName: telemetry.example.com
+            toPorts:
+              - ports:
+                  - port: "443"
+                    protocol: TCP
+
+  - it: Keeps the proxy route when NO_PROXY only matches a suffix
+    templates:
+      - telemetry/network-policy.yaml
+    set:
+      networkPolicy:
+        enabled: true
+        flavor: cilium
+      telemetry:
+        proxy: http://proxy.internal:3128
+        noProxy: .example.com
+    asserts:
+      - contains:
+          path: spec.egress
+          content:
+            toFQDNs:
+              - matchName: proxy.internal
+            toPorts:
+              - ports:
+                  - port: "3128"
+                    protocol: TCP

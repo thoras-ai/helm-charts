@@ -32,13 +32,9 @@ uri separately. Fails unless telemetry.endpoint is an https:// URL with a host.
 {{- if regexMatch `:[0-9]+$` $u.host -}}
 {{- $port = regexFind `[0-9]+$` $u.host -}}
 {{- end -}}
-{{- $uri := "/v1/ingest" -}}
-{{- if $u.query -}}
-{{- $uri = printf "%s?%s" $uri $u.query -}}
-{{- end -}}
 host: {{ $u.hostname | quote }}
 port: {{ $port }}
-uri: {{ $uri | quote }}
+uri: "/v1/ingest"
 {{- end -}}
 
 {{/*
@@ -47,23 +43,47 @@ the global HTTP proxy. Fluent Bit reads only HTTP_PROXY, whatever the target's
 scheme, and tunnels HTTPS through it with CONNECT.
 */}}
 {{- define "thoras.telemetryProxy" -}}
+{{- $root := . -}}
 {{- $proxy := .Values.proxy | default dict -}}
 {{- with coalesce (.Values.telemetry).proxy $proxy.httpsProxy $proxy.httpProxy -}}
 {{- /* Checked before urlParse, which errors on some scheme-less values. */ -}}
 {{- if or (not (regexMatch `^https?://` (toString .))) (not (urlParse (toString .)).hostname) -}}
 {{- fail (printf "telemetry needs a proxy URL with an http:// or https:// scheme and a host, got %q: set telemetry.proxy" (toString .)) -}}
 {{- end -}}
+{{- /* Fluent Bit sends proxy credentials before the gateway's TLS starts, and
+       logs them in clear at debug and trace. */ -}}
+{{- $u := urlParse (toString .) -}}
+{{- if and $u.userinfo (ne $u.scheme "https") -}}
+{{- fail "telemetry needs an https:// proxy URL to send proxy credentials: over http:// they cross the network in clear. Set telemetry.proxy" -}}
+{{- end -}}
+{{- if and $u.userinfo (has (($root.Values.telemetry).logLevel | default "info") (list "debug" "trace")) -}}
+{{- fail "telemetry.logLevel debug and trace write the proxy credentials to the log: use info or lower while the proxy URL carries credentials" -}}
+{{- end -}}
 {{- . -}}
 {{- end -}}
 {{- end -}}
 
 {{/*
-Host and port the forwarder's traffic leaves the pod for: the proxy when one is
-set, otherwise the gateway. Used by the network policies.
+"true" when Fluent Bit sends to the gateway directly despite a proxy: it skips
+the proxy when a NO_PROXY entry equals the whole host name.
+*/}}
+{{- define "thoras.telemetryBypassesProxy" -}}
+{{- $noProxy := coalesce (.Values.telemetry).noProxy (.Values.proxy | default dict).noProxy -}}
+{{- if $noProxy -}}
+{{- $host := (include "thoras.telemetryGateway" . | fromYaml).host -}}
+{{- range splitList "," (toString $noProxy) -}}
+{{- if eq (trim .) $host -}}true{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+
+{{/*
+Host and port the forwarder's traffic leaves the pod for: the proxy when Fluent
+Bit uses one, otherwise the gateway. Used by the network policies.
 */}}
 {{- define "thoras.telemetryEgressTarget" -}}
 {{- $proxy := include "thoras.telemetryProxy" . -}}
-{{- if $proxy -}}
+{{- if and $proxy (not (include "thoras.telemetryBypassesProxy" .)) -}}
 {{- $u := urlParse $proxy -}}
 {{- $port := ternary "443" "80" (eq $u.scheme "https") -}}
 {{- if regexMatch `:[0-9]+$` $u.host -}}
@@ -86,10 +106,14 @@ stays bounded by storage.max_chunks_up whatever the gateway does; once the
 queue reaches storage.total_limit_size the oldest chunks are dropped.
 
 The gateway rejects a whole request over 1000 records or 1 MiB with a 4xx,
-which Fluent Bit drops without retrying. Each flush sends what arrived since the last one, so the throttle
-(about 50 records a second) and the 1M cap on each incoming request, before
-and after decompression, keep a burst from turning into a batch that can never
-be delivered.
+which Fluent Bit drops without retrying. Each flush sends what arrived since
+the last one. The throttle caps the record count, at about 50 a second, and the
+1M cap applies to each incoming request. Neither bounds the bytes in an
+outgoing request: Fluent Bit closes a chunk only near 2 MB and has no setting
+to split one.
+
+throttle on the output makes a 429 wait for Retry-After, up to throttle.cap,
+without using a retry. Off, a 429 is an ordinary retry.
 */}}
 {{- define "thoras.telemetryFluentBitConfig" -}}
 {{- $t := .Values.telemetry -}}
@@ -131,7 +155,11 @@ pipeline:
       header: Authorization Bearer ${TELEMETRY_TOKEN}
       tls: on
       tls.verify: on
+      tls.verify_hostname: on
       tls.vhost: {{ $gw.host | quote }}
+      throttle: on
+      throttle.base: 5
+      throttle.cap: 300
       retry_limit: {{ $t.retryLimit | default 60 }}
       storage.total_limit_size: {{ printf "%dM" (int ($t.bufferSizeMB | default 128)) }}
 {{- end -}}

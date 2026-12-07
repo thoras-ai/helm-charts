@@ -1156,7 +1156,8 @@ telemetry:
   enabled: false
   # HTTPS URL of the Thoras ingest gateway, such as https://<gateway-host>,
   # with no path or the path /v1/ingest. Required when enabled. Thoras
-  # components post records to the root of the thoras-telemetry Service.
+  # components that send telemetry post records to the root of the
+  # thoras-telemetry Service.
   endpoint: ""
   # This cluster's telemetry token, issued by Thoras and sent to the gateway as
   # `Authorization: Bearer <token>`. Pinned in `thoras-helm-values`;
@@ -1170,8 +1171,9 @@ telemetry:
   existingSecret:
     secretName: ""
     secretKey: telemetry-token
-  # Proxy for gateway traffic, as http://host:port or https://host:port, with
-  # optional user:pass@. Empty uses proxy.httpsProxy, then proxy.httpProxy.
+  # Proxy for gateway traffic, as http://host:port or https://host:port.
+  # Credentials (user:pass@) need an https:// proxy and a logLevel of info or
+  # lower. Empty uses proxy.httpsProxy, then proxy.httpProxy.
   proxy: ""
   # Hosts that bypass the proxy, comma-separated. Empty uses proxy.noProxy.
   # Fluent Bit matches each entry against the whole host name only: suffixes
@@ -1179,7 +1181,7 @@ telemetry:
   noProxy: ""
   image:
     # Mirror these to a registry of your own if nodes can't pull from
-    # cr.fluentbit.io. The chart needs Fluent Bit 5.0.4 or later.
+    # cr.fluentbit.io. The chart needs Fluent Bit 5.2 or later.
     repository: cr.fluentbit.io/fluent/fluent-bit
     tag: "5.2.1"
     # Names of image pull Secrets for a private mirror.
@@ -1190,8 +1192,9 @@ telemetry:
   bufferSizeMB: 128
   # Delivery attempts per batch before it is dropped. Network errors and 5xx
   # responses are retried with backoff from 5 seconds to 5 minutes, so the
-  # default rides out a gateway outage of about two hours. A 429 waits for
-  # Retry-After without using an attempt. Any other 4xx drops the batch at once.
+  # default rides out a gateway outage of about two hours. A 408 is retried the
+  # same way. A 429 waits for Retry-After, up to 5 minutes, without using an
+  # attempt. Any other 4xx drops the batch at once.
   retryLimit: 60
   # Address the receiver binds to. Set "::" on IPv6-only clusters and on
   # dual-stack clusters whose pods use IPv6 first.
