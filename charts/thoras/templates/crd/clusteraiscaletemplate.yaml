@@ -122,6 +122,13 @@ spec:
                         type: object
                     type: object
                     x-kubernetes-map-type: atomic
+                  skipZeroReplicas:
+                    description: |-
+                      SkipZeroReplicas skips creating AIScaleTargets for workloads scaled to
+                      zero (spec.replicas explicitly set to 0). Existing ASTs for zero-replica
+                      workloads are cleaned up. Workloads that later scale above zero are
+                      picked up on the next reconciliation cycle.
+                    type: boolean
                 type: object
                 x-kubernetes-validations:
                 - message: excludedNamespaces and includedNamespaces are mutually
