@@ -68,17 +68,17 @@ THO-326 adds the in-cluster half of the telemetry pipeline. Thoras components wi
 - Data is lost when the pod is deleted or rescheduled, and when an outage outlasts the retries or the buffer.
 - An outage that answers 4xx, such as a load balancer returning 403 or 404, drops every batch at once. The gateway answers 5xx or 503 during maintenance to avoid this.
 - The Fluent Bit image is third party and pulled from `cr.fluentbit.io`, not the Thoras registry. Customers that can't reach it mirror it with `telemetry.image`.
-- A burst past the throttle loses records. A chunk near its 2 MB close that grows past 3 MiB as JSON gets the gateway's 413, which drops it.
+- A burst past the throttle loses records.
 - Nothing limits the send rate. Each URL path is a separate tag and request per flush, and a backlog is retried in bulk after an outage, so the gateway's 60 requests a minute can be exceeded. Its 429s wait for Retry-After.
 - With the `cilium` flavor, an in-cluster proxy needs `telemetry.extraEgressRules`, because `toFQDNs` doesn't match in-cluster endpoints.
 - A revoked or wrong token gets 401, which drops each batch at once. With config-controller off, a changed token needs a manual restart of the forwarder.
 - `NO_PROXY` entries match whole host names only.
 - The chart needs Fluent Bit 5.2 or later, for the input health endpoint and the output `throttle` setting.
-- Fluent Bit has no setting to cap the bytes in an outgoing request; a chunk closes near 2 MB. The gateway's 3 MiB limit is sized to hold a full chunk as JSON.
+- Fluent Bit has no setting to cap the bytes in an outgoing request; a chunk closes near 2 MB. A chunk that grows past 3 MiB as JSON gets the gateway's 413, which drops it. JSON escaping can make a record up to six times larger, so a chunk well under 2 MB can still exceed the limit.
 - Proxy credentials appear in the Deployment's `HTTP_PROXY` value, as the global proxy settings do on every Thoras component.
 - The `kubernetes` flavor can't restrict egress to the gateway's host name.
 - The listener binds `0.0.0.0` by default. IPv6-only clusters, and dual-stack clusters whose pods use IPv6 first, set `telemetry.listen: "::"`.
 
 ## Provenance
 Stated: THO-326 sets the Deployment, off by default, no host access, buffering with retry, drop when full, and the NetworkPolicy scope. The gateway path, request limits, gzip support and which statuses never succeed on retry come from platform#5740. Fluent Bit's proxy, buffering, retry, tagging and health behaviour comes from its documentation and the v5.2.1 source (`plugins/out_http/http.c`, `plugins/in_http/http_prot.c`, `src/flb_upstream.c`, `src/flb_output.c`, `src/flb_http_client.c`, `src/flb_input_chunk.c`).
-Inferred: the retry, buffer, memory and throttle numbers, the PVC, health-check, priority class and CA choices, the FIPS refusal and the `0.0.0.0` default were chosen in this change.
+Inferred: the six-times bound on JSON escaping, from `\u00XX` for a control byte; the retry, buffer, memory and throttle numbers, the PVC, health-check, priority class and CA choices, the FIPS refusal and the `0.0.0.0` default were chosen in this change.
