@@ -11,7 +11,7 @@ tags:
     - network-policy
     - fips
 created_at: 2026-12-07T19:45:50Z
-updated_at: 2026-12-07T19:45:50Z
+updated_at: 2026-12-08T22:00:00Z
 decided_at: 2026-12-07
 refs:
     - "linear:THO-326"
@@ -41,7 +41,7 @@ THO-326 adds the in-cluster half of the telemetry pipeline. Thoras components wi
 - The token is never generated, because Thoras issues one per cluster. It resolves through `thoras.secretPlan` as `existing` or `values`, and enabling telemetry without one fails the render.
 - `telemetry.endpoint` must be `https://` with no path or `/v1/ingest`, the gateway's only path, and no credentials or query string. Any other path would get a 4xx and lose every batch.
 - TLS is always verified against the image's CA bundle, including the gateway's host name (`tls.verify_hostname`, off by default in Fluent Bit). The chart has no custom CA option, so a TLS-intercepting proxy is not supported.
-- The gateway rejects a whole request over 1000 records or 1 MiB, and those rejections never succeed on retry (platform#5740). A throttle filter drops records past 50 a second averaged over 5 seconds, so a 5 second flush carries about 300 records at most. The receiver also refuses incoming requests over 1M, before or after decompression.
+- The gateway rejects a whole request over 5000 records, or over 3 MiB before or after decompression, by default, and those rejections never succeed on retry (platform#5740). A throttle filter drops records past 50 a second averaged over 5 seconds, so a 5 second flush carries about 300 records at most, far under the record limit. The receiver also refuses incoming requests over 1M, before or after decompression.
 - Requests are gzipped, which the gateway accepts.
 - Fluent Bit reads only `HTTP_PROXY`, whatever the target's scheme. The chart sets it from `telemetry.proxy`, then `proxy.httpsProxy`, then `proxy.httpProxy`.
 - The receiver has no authentication. Any pod that can reach the Service can send records, which go out under the cluster's token. Network policies, when on, limit senders to the namespace.
@@ -68,13 +68,13 @@ THO-326 adds the in-cluster half of the telemetry pipeline. Thoras components wi
 - Data is lost when the pod is deleted or rescheduled, and when an outage outlasts the retries or the buffer.
 - An outage that answers 4xx, such as a load balancer returning 403 or 404, drops every batch at once. The gateway answers 5xx or 503 during maintenance to avoid this.
 - The Fluent Bit image is third party and pulled from `cr.fluentbit.io`, not the Thoras registry. Customers that can't reach it mirror it with `telemetry.image`.
-- A burst past the throttle loses records. Records averaging over about 3 KB can still make a batch exceed 1 MiB; the gateway's 413 drops it.
+- A burst past the throttle loses records. A chunk near its 2 MB close that grows past 3 MiB as JSON gets the gateway's 413, which drops it.
 - Nothing limits the send rate. Each URL path is a separate tag and request per flush, and a backlog is retried in bulk after an outage, so the gateway's 60 requests a minute can be exceeded. Its 429s wait for Retry-After.
 - With the `cilium` flavor, an in-cluster proxy needs `telemetry.extraEgressRules`, because `toFQDNs` doesn't match in-cluster endpoints.
 - A revoked or wrong token gets 401, which drops each batch at once. With config-controller off, a changed token needs a manual restart of the forwarder.
 - `NO_PROXY` entries match whole host names only.
 - The chart needs Fluent Bit 5.2 or later, for the input health endpoint and the output `throttle` setting.
-- Fluent Bit has no setting to cap the bytes in an outgoing request; a chunk closes near 2 MB. Only small records keep a batch under the gateway's 1 MiB.
+- Fluent Bit has no setting to cap the bytes in an outgoing request; a chunk closes near 2 MB. The gateway's 3 MiB limit is sized to hold a full chunk as JSON.
 - Proxy credentials appear in the Deployment's `HTTP_PROXY` value, as the global proxy settings do on every Thoras component.
 - The `kubernetes` flavor can't restrict egress to the gateway's host name.
 - The listener binds `0.0.0.0` by default. IPv6-only clusters, and dual-stack clusters whose pods use IPv6 first, set `telemetry.listen: "::"`.

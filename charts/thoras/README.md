@@ -651,8 +651,8 @@ disk buffer (`telemetry.bufferSizeMB`) and retries with backoff. A 4xx other
 than 408 or 429, such as a revoked token, drops that batch without retrying. A
 429 pauses delivery for as long as the gateway's Retry-After asks. Once the buffer is full it drops the
 oldest records. It also drops records arriving faster than about 50 a second,
-which keeps each request under the gateway's 1000-record limit. Thoras itself is
-never affected.
+which keeps each request well under the gateway's 5000-record limit. Thoras
+itself is never affected.
 
 Gateway traffic uses `proxy.httpsProxy` (or `proxy.httpProxy`) unless
 `telemetry.proxy` is set. A proxy URL with credentials must be `https://`, and

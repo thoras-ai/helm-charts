@@ -126,12 +126,12 @@ Fluent Bit configuration. Records are buffered on the filesystem so memory
 stays bounded by storage.max_chunks_up whatever the gateway does; once the
 queue reaches storage.total_limit_size the oldest chunks are dropped.
 
-The gateway rejects a whole request over 1000 records or 1 MiB with a 4xx,
-which Fluent Bit drops without retrying. Each flush sends what arrived since
-the last one. The throttle caps the record count, at about 50 a second, and the
-1M cap applies to each incoming request. Neither bounds the bytes in an
-outgoing request: Fluent Bit closes a chunk only near 2 MB and has no setting
-to split one.
+The gateway rejects a whole request over 5000 records or 3 MiB by default
+with a 4xx, which Fluent Bit drops without retrying. Each flush sends what
+arrived since the last one. The throttle caps the record count, at about 50 a
+second, and the 1M cap applies to each incoming request. Neither bounds the
+bytes in an outgoing request: Fluent Bit closes a chunk only near 2 MB and has
+no setting to split one. The gateway's 3 MiB limit is sized to hold one.
 
 throttle on the output makes a 429 pause delivery without using a retry: for at
 least the Retry-After the gateway sends, which throttle.cap does not limit, or
