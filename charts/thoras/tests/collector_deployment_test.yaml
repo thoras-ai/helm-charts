@@ -27,6 +27,26 @@ tests:
           path: spec.template.spec.containers[0]
       - matchSnapshot:
           path: spec.template.spec.containers[?(@.name == 'thoras-blob-api')]
+  # A pod template that varies with the chart version recreates the pod on
+  # every chart release, which wipes the bundled TimescaleDB without persistence.
+  - it: Pod template does not contain the chart version
+    chart:
+      version: "98.76.54"
+    template: collector/deployment.yaml
+    asserts:
+      - notExists:
+          path: spec.template.spec.containers[*].env[?(@.name == 'SERVICE_CHART_VERSION')]
+      - notExists:
+          path: spec.template.spec.containers[*].env[?(@.value =~ /98\.76\.54/)]
+      - notExists:
+          path: spec.template.spec.initContainers[*].env[?(@.value =~ /98\.76\.54/)]
+      - equal:
+          path: spec.template.metadata.labels
+          value:
+            app: metrics-collector
+            app.kubernetes.io/name: thoras
+      - notExists:
+          path: spec.template.metadata.annotations
   - it: Should mount pvc when in persistence mode
     set:
       metricsCollector:
