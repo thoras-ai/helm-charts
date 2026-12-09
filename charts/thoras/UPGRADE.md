@@ -6,6 +6,66 @@ A major chart version change (like v1.2.3 -> v2.0.0) indicates that there is an 
 
 This doc provides detailed upgrade and migration instructions.
 
+## Upgrading from 5.8.x and earlier
+
+These notes apply when you skip several minor versions, for example from 5.8.1
+to 5.19.0. Read them before you start; the last one covers how to recover if
+something goes wrong.
+
+### Operator version 4.133.0 or later is required from chart 5.14.0
+
+From chart 5.14.0 the operator's startup and liveness probes use `/healthz`,
+which operator versions before 4.133.0 do not serve. If you pin `thorasVersion`
+to an older operator, the operator never passes its startup probe. Remove the
+pin to take the chart's default version, or set it to 4.133.0 or later.
+
+### Stored metrics are lost unless persistence is on
+
+Chart 5.17.0 moves the bundled TimescaleDB to `2.28.5-pg16`, so upgrading from
+an earlier chart recreates the metrics collector pod. With `metricsCollector.persistence.enabled`
+set to `false` (the default), the database lives on an `emptyDir` and its
+history is lost. If you need the history, enable persistence before you upgrade
+or take a backup with `pg_dump`, as described in
+[Rotating the generated credentials after upgrading](#rotating-the-generated-credentials-after-upgrading).
+
+### Stricter validation for AIScaleTargets and templates
+
+The CRDs now refuse two forms that older operators accepted or wrote:
+
+- `limit.ratio` must be a plain decimal such as `"1.5"`, or `infer` (from 5.9.0).
+  Quantity forms such as `"1500m"` are refused. Operator 4.129.0 and earlier
+  store ratios set in a ClusterAIScaleTemplate in this form on the
+  AIScaleTargets they generate.
+- `forecast_blocks` must be given in minutes or hours, such as `15m` or `1h`.
+  Values in seconds, such as `90s`, are refused (from 5.8.2).
+
+Objects already stored in the old form keep working. The upgraded operator
+rewrites the AIScaleTargets it generates from templates. Hand-written objects
+are protected by CRD validation ratcheting (Kubernetes 1.30 and later), so
+unchanged re-applies and edits to other fields still succeed. New objects, and
+changes to these fields, must use the new form. To find manifests that would
+be refused, run them through `kubectl apply --server-side --dry-run=server`
+after the upgrade.
+
+### Roll forward, do not roll back
+
+A `helm rollback` to 5.8.x after this upgrade does not restore a working
+release:
+
+- With persistence on, the older TimescaleDB cannot open a database already
+  upgraded to 2.28.5. The operator, API server and worker crash-loop with
+  `could not access file "$libdir/timescaledb-2.28.5"`.
+- The rollback can fail partway, leaving the CRDs on the old schema and the
+  release marked as failed.
+
+If the upgrade fails, fix the cause and run the upgrade again; a second
+`helm upgrade` to the new version recovers the release with its data intact.
+For Flux, set `spec.upgrade.remediation.retries: 0` with no rollback
+remediation, and allow enough time for the hooks with `spec.timeout: 15m`.
+
+Leave Helm hooks enabled. The pause-state migration hook described below runs
+before the upgrade.
+
 ## Scaling pause state during upgrades
 
 Scaling pause state is now owned by the API server rather than the chart. Upgrades
