@@ -37,7 +37,7 @@ On clusters whose control plane reaches node IPs but not pod IPs (EKS with an ov
 - Rendering the CIDR rule only when CIDRs are set, with no failure: an install that forgets them looks healthy until the operator cannot reach its database.
 
 ## Consequences
-- On overlay CNIs, cross-node traffic from a host-network pod leaves from the node's tunnel address, so `sourceCIDRs` must list tunnel addresses (or the pool CIDR, which admits every pod). The README documents the Calico VXLAN case.
+- On overlay CNIs, cross-node traffic from a host-network pod leaves from the node's tunnel address, so `sourceCIDRs` must cover tunnel addresses. Where nodes churn (Karpenter), only the IP pool CIDR keeps working, and it admits every pod on the TimescaleDB port. The README documents the Calico VXLAN case.
 - Host networking gives the operator the node's network view and puts it outside pod NetworkPolicies; the namespace needs the Pod Security `privileged` level.
 - Cilium does not match node addresses against CIDR rules, so on a Cilium CNI only the `cilium` flavor admits the operator; `sourceCIDRs` is for other CNIs such as Calico.
 - Outside the namespace, the operator scrapes workload pods when `featureFlags.enablePrometheusMetricScraping` is on; those requests also come from node addresses, which customer policies must admit.

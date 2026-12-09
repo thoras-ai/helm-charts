@@ -819,22 +819,23 @@ thorasOperator:
     enabled: true
     sourceCIDRs:
       - 10.0.0.0/16        # node subnets
-      - 192.168.12.64/32   # each node's Calico VXLAN tunnel address
+      - 192.168.0.0/16     # Calico IP pool CIDR (tunnel addresses)
 ```
 
 On overlay CNIs, traffic from a host-network pod to a pod on another node
 leaves through the tunnel, with the sending node's tunnel address as its source,
-not its node IP. On Calico VXLAN, list each node's
-`projectcalico.org/IPv4VXLANTunnelAddr` annotation as a `/32`:
+not its node IP. Each node takes its tunnel address from the CNI's IP pool, so
+on Calico VXLAN list the IP pool CIDR (`kubectl get ippools -o yaml`). It keeps
+working as nodes are added and replaced, for example by Karpenter. The
+trade-off is that every pod in the cluster can then reach the TimescaleDB port,
+which still requires the database credentials.
+
+For a fixed set of nodes, each node's tunnel address as a `/32` is narrower,
+but the list breaks on the next new node:
 
 ```bash
 kubectl get nodes -o jsonpath='{range .items[*]}{.metadata.annotations.projectcalico\.org/IPv4VXLANTunnelAddr}{"\n"}{end}'
 ```
-
-Tunnel addresses change when nodes are replaced, so the list needs updating
-with the node group. Listing the Calico IP pool CIDR instead covers every
-tunnel address, but it also admits every pod in the cluster on the TimescaleDB
-port.
 
 ### Extra objects
 
