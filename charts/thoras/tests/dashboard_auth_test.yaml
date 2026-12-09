@@ -352,6 +352,118 @@ tests:
           path: data["oauth2-proxy.cfg"]
           pattern: "cookie_secure = true"
 
+  - it: Sets SameSite=lax on the session cookie by default in htpasswd mode
+    templates:
+      - dashboard/oauth2-proxy-config-map.yaml
+    asserts:
+      - matchRegex:
+          path: data["oauth2-proxy.cfg"]
+          pattern: 'cookie_samesite = "lax"'
+
+  - it: Sets SameSite=lax on the session cookie by default in oidc mode
+    templates:
+      - dashboard/oauth2-proxy-config-map.yaml
+    set:
+      thorasDashboard:
+        auth:
+          mode: oidc
+          oidc:
+            issuerURL: https://idp.example.com
+            redirectURL: https://thoras.example.com/oauth2/callback
+            existingSecret:
+              secretName: oauth2-proxy-secrets
+    asserts:
+      - matchRegex:
+          path: data["oauth2-proxy.cfg"]
+          pattern: 'cookie_samesite = "lax"'
+
+  - it: Reflects a cookieSameSite override in htpasswd mode
+    templates:
+      - dashboard/oauth2-proxy-config-map.yaml
+    set:
+      thorasDashboard:
+        auth:
+          cookieSameSite: strict
+    asserts:
+      - matchRegex:
+          path: data["oauth2-proxy.cfg"]
+          pattern: 'cookie_samesite = "strict"'
+
+  - it: Reflects a cookieSameSite override in oidc mode
+    templates:
+      - dashboard/oauth2-proxy-config-map.yaml
+    set:
+      thorasDashboard:
+        auth:
+          mode: oidc
+          cookieSameSite: strict
+          oidc:
+            issuerURL: https://idp.example.com
+            redirectURL: https://thoras.example.com/oauth2/callback
+            existingSecret:
+              secretName: oauth2-proxy-secrets
+    asserts:
+      - matchRegex:
+          path: data["oauth2-proxy.cfg"]
+          pattern: 'cookie_samesite = "strict"'
+
+  - it: Renders an empty cookie_samesite when cookieSameSite is set to ""
+    templates:
+      - dashboard/oauth2-proxy-config-map.yaml
+    set:
+      thorasDashboard:
+        auth:
+          cookieSameSite: ""
+    asserts:
+      - matchRegex:
+          path: data["oauth2-proxy.cfg"]
+          pattern: 'cookie_samesite = ""'
+
+  - it: Accepts cookieSameSite none when cookieSecure is true
+    templates:
+      - dashboard/oauth2-proxy-config-map.yaml
+    set:
+      thorasDashboard:
+        auth:
+          cookieSecure: true
+          cookieSameSite: none
+    asserts:
+      - matchRegex:
+          path: data["oauth2-proxy.cfg"]
+          pattern: 'cookie_samesite = "none"'
+
+  - it: Fails when cookieSameSite is none and cookieSecure is false
+    templates:
+      - dashboard/oauth2-proxy-config-map.yaml
+    set:
+      thorasDashboard:
+        auth:
+          cookieSameSite: none
+    asserts:
+      - failedTemplate:
+          errorMessage: "thorasDashboard.auth.cookieSameSite none requires thorasDashboard.auth.cookieSecure: true; browsers reject SameSite=None cookies that are not Secure"
+
+  - it: Fails when cookieSameSite is not a value oauth2-proxy accepts
+    templates:
+      - dashboard/oauth2-proxy-config-map.yaml
+    set:
+      thorasDashboard:
+        auth:
+          cookieSameSite: Lax
+    asserts:
+      - failedTemplate:
+          errorMessage: 'thorasDashboard.auth.cookieSameSite must be one of lax, strict, none or ""; got "Lax"'
+
+  - it: Defaults to SameSite=lax when cookieSameSite is missing from stored values
+    templates:
+      - dashboard/oauth2-proxy-config-map.yaml
+    set:
+      thorasDashboard.auth.cookieSameSite: null
+    asserts:
+      - matchRegex:
+          path: data["oauth2-proxy.cfg"]
+          pattern: 'cookie_samesite = "lax"'
+
   - it: Renders an OIDC config under mode oidc
     templates:
       - dashboard/oauth2-proxy-config-map.yaml
