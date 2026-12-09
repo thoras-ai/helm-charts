@@ -144,3 +144,10 @@ tests:
       featureFlags.enableModelGroups: null
     asserts:
       - notFailedTemplate: {}
+
+  - it: All templates render when thorasOperator.hostNetwork is missing from stored values
+    set:
+      networkPolicy.enabled: true
+      thorasOperator.hostNetwork: null
+    asserts:
+      - notFailedTemplate: {}

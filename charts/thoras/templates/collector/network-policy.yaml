@@ -19,6 +19,22 @@ spec:
   # Allow all ingress from pods within the same namespace
   - from:
     - podSelector: {}
+  {{- if and (include "thoras.operatorHostNetwork" .) (not (include "thoras.externalTimescaleEnabled" .)) }}
+  {{- $cidrs := .Values.thorasOperator.hostNetwork.sourceCIDRs | default list }}
+  {{- if not $cidrs }}
+  {{- fail "thorasOperator.hostNetwork.enabled with networkPolicy.flavor \"kubernetes\" needs thorasOperator.hostNetwork.sourceCIDRs: the addresses the operator's TimescaleDB traffic comes from (node subnets, plus each node's tunnel address on overlay CNIs)" }}
+  {{- end }}
+  # A host-network operator is not a pod to podSelector; admit its node
+  # addresses on the TimescaleDB port only.
+  - from:
+    {{- range $cidrs }}
+    - ipBlock:
+        cidr: {{ . | quote }}
+    {{- end }}
+    ports:
+    - port: {{ .Values.metricsCollector.timescale.containerPort }}
+      protocol: TCP
+  {{- end }}
   {{- with .Values.metricsCollector.extraIngressRules }}
   {{- toYaml . | nindent 2 }}
   {{- end }}
@@ -58,6 +74,17 @@ spec:
   # Allow all ingress from endpoints within the same namespace
   - fromEndpoints:
     - {}
+  {{- if and (include "thoras.operatorHostNetwork" .) (not (include "thoras.externalTimescaleEnabled" .)) }}
+  # A host-network operator has the host or remote-node identity; admit it on
+  # the TimescaleDB port only.
+  - fromEntities:
+    - host
+    - remote-node
+    toPorts:
+    - ports:
+      - port: {{ .Values.metricsCollector.timescale.containerPort | quote }}
+        protocol: TCP
+  {{- end }}
   {{- with .Values.metricsCollector.extraIngressRules }}
   {{- toYaml . | nindent 2 }}
   {{- end }}
