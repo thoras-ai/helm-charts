@@ -18,15 +18,19 @@ From chart 5.14.0 the operator's startup and liveness probes use `/healthz`,
 which operator versions before 4.133.0 do not serve. If you pin `thorasVersion`
 to an older operator, the operator never passes its startup probe. Remove the
 pin to take the chart's default version, or set it to 4.133.0 or later.
+`thorasOperator.imageTag` overrides `thorasVersion` for the operator image, so
+check it as well.
 
 ### Stored metrics are lost unless persistence is on
 
 Chart 5.17.0 moves the bundled TimescaleDB to `2.28.5-pg16`, so upgrading from
 an earlier chart recreates the metrics collector pod. With `metricsCollector.persistence.enabled`
 set to `false` (the default), the database lives on an `emptyDir` and its
-history is lost. If you need the history, enable persistence before you upgrade
-or take a backup with `pg_dump`, as described in
+history is lost. If you need the history, take a backup with `pg_dump` before
+you upgrade and restore it afterwards, as described in
 [Rotating the generated credentials after upgrading](#rotating-the-generated-credentials-after-upgrading).
+Turning persistence on for an existing installation also starts an empty
+database, so it needs the same backup and restore.
 
 ### Stricter validation for AIScaleTargets and templates
 
@@ -41,9 +45,13 @@ The CRDs now refuse two forms that older operators accepted or wrote:
 
 Objects already stored in the old form keep working. The upgraded operator
 rewrites the AIScaleTargets it generates from templates. Hand-written objects
-are protected by CRD validation ratcheting (Kubernetes 1.30 and later), so
-unchanged re-applies and edits to other fields still succeed. New objects, and
-changes to these fields, must use the new form. To find manifests that would
+are protected by CRD validation ratcheting, so unchanged re-applies and edits
+to unrelated fields still succeed. See
+[`recreate_resources` values are validated](#recreate_resources-values-are-validated)
+for the Kubernetes versions where ratcheting is available. New objects, and
+changes to these fields, must use the new form. The `forecast_blocks` check
+covers the whole `model` block, so convert `forecast_blocks` before you change
+any other field under `model`. To find manifests that would
 be refused, run them through `kubectl apply --server-side --dry-run=server`
 after the upgrade.
 
@@ -58,8 +66,10 @@ release:
 - The rollback can fail partway, leaving the CRDs on the old schema and the
   release marked as failed.
 
-If the upgrade fails, fix the cause and run the upgrade again; a second
-`helm upgrade` to the new version recovers the release with its data intact.
+If the upgrade fails, fix the cause and run the upgrade again. A second
+`helm upgrade` to the new version recovers the release, and with persistence on
+its data is kept. With persistence off, metrics already lost when the collector
+was recreated do not come back; restore your backup if you took one.
 For Flux, set `spec.upgrade.remediation.retries: 0` with no rollback
 remediation, and allow enough time for the hooks with `spec.timeout: 15m`.
 
