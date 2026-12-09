@@ -8,6 +8,15 @@ metadata:
   namespace: {{ .Release.Namespace }}
 spec:
   replicas: {{ .Values.thorasOperator.replicas }}
+  {{- if include "thoras.operatorHostNetwork" . }}
+  # Host ports allow one replica per node, so a surge pod has nowhere to go
+  # when every eligible node already runs one.
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 0
+      maxUnavailable: 1
+  {{- end }}
   selector:
     matchLabels:
       app: thoras-operator
@@ -37,6 +46,10 @@ spec:
         seccompProfile:
           type: RuntimeDefault
       serviceAccountName: {{ .Values.thorasOperator.serviceAccount.name }}
+      {{- if include "thoras.operatorHostNetwork" . }}
+      hostNetwork: true
+      dnsPolicy: {{ .Values.thorasOperator.hostNetwork.dnsPolicy | default "ClusterFirstWithHostNet" }}
+      {{- end }}
       {{- if and .Values.imageCredentials.imagePullSecretInDeployment .Values.imageCredentials.secretRef }}
       imagePullSecrets:
       - name: {{ .Values.imageCredentials.secretRef }}

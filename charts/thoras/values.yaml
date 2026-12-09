@@ -221,6 +221,41 @@ rbac:
 
 thorasOperator:
   replicas: 2
+  # Runs the operator in the node's network namespace, so its admission
+  # webhooks are served on node IPs. Enable it only when the Kubernetes API
+  # server can reach nodes but not pods, as on EKS with an overlay CNI
+  # (Calico VXLAN, Cilium overlay) instead of the VPC CNI; on those clusters
+  # the webhooks are otherwise unreachable and fail open.
+  #
+  # The operator then shares each node's network: it binds 9443 (webhooks),
+  # 8081 (probes) and prometheus.port on the node, on every interface, so
+  # metrics (and pprof, if enabled) are reachable wherever the node is. It sees
+  # the node's interfaces, and pod NetworkPolicies, including its own, no
+  # longer apply to it. Its traffic to other pods comes from node addresses.
+  # It still runs as a non-root
+  # user with all capabilities dropped. The Pod Security "baseline" and
+  # "restricted" levels refuse host networking, so the release namespace needs
+  # the "privileged" level.
+  #
+  # Each node runs at most one replica (the ports count as host ports), so
+  # replicas must not exceed the eligible nodes. Rollouts replace one replica
+  # at a time instead of surging.
+  hostNetwork:
+    enabled: false
+    # Keeps cluster DNS, so the operator still resolves the TimescaleDB
+    # Service. A policy without cluster DNS (Default) leaves it never ready.
+    dnsPolicy: ClusterFirstWithHostNet
+    # With networkPolicy.enabled and the "kubernetes" flavor, the source
+    # addresses the collector admits on the TimescaleDB port for the operator.
+    # Required in that case. List the node subnets. On overlay CNIs, traffic to
+    # a pod on another node leaves from that node's tunnel address, so add
+    # those too: on Calico VXLAN, each node's
+    # projectcalico.org/IPv4VXLANTunnelAddr annotation as a /32 (narrowest),
+    # or the IP pool CIDR (simpler, but admits every pod in the cluster).
+    # The "cilium" flavor ignores this and admits the host and remote-node
+    # entities instead. On a Cilium CNI use that flavor: Cilium does not match
+    # node addresses against CIDR rules, so this list has no effect there.
+    sourceCIDRs: []
   pauseStateMigration:
     # Match application.instanceLabelKey in argocd-cm when using label tracking.
     argocdInstanceLabelKey: app.kubernetes.io/instance

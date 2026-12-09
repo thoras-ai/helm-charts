@@ -756,6 +756,86 @@ there also means taking `443` out of that list. A per-cluster cost collector or
 CUR ingestion can also reach the EKS Pod Identity agent at `169.254.170.23:80`. A
 console on another port needs `extraEgressRules`.
 
+### Operator on the host network
+
+The operator serves Thoras's admission webhooks. The Kubernetes API server calls
+them through the `thoras-webhooks` Service, so it must be able to reach the
+operator pods. On EKS with an overlay CNI (Calico VXLAN, Cilium overlay)
+instead of the VPC CNI, the control plane reaches node IPs but not pod IPs. The
+webhooks then time out and fail open: Thoras stops adjusting pods at admission.
+
+Set `thorasOperator.hostNetwork.enabled: true` to run the operator in each
+node's network namespace, so the webhooks are served on node IPs:
+
+```yaml
+thorasOperator:
+  hostNetwork:
+    enabled: true
+```
+
+What changes:
+
+- The operator binds `9443` (webhooks), `8081` (probes) and
+  `thorasOperator.prometheus.port` (default `9101`) on its node. These count
+  as host ports, so each node runs at most one replica and
+  `thorasOperator.replicas` must not exceed the nodes the operator can
+  schedule on. Nothing else on those nodes may use the ports. Only the metrics
+  port is configurable.
+- Rollouts replace one replica at a time (`maxSurge: 0`) instead of surging.
+- `dnsPolicy` is `ClusterFirstWithHostNet`, so cluster Service names still
+  resolve. Override it with `thorasOperator.hostNetwork.dnsPolicy` only with a
+  policy that still resolves them: without cluster DNS the operator can't
+  resolve TimescaleDB, never becomes ready, and the rollout stalls.
+- The security trade-off: the operator sees the node's interfaces and can
+  reach anything the node can. Pod NetworkPolicies no longer apply to it, so
+  the chart's operator policy and `thorasOperator.extraIngressRules` /
+  `extraEgressRules` have no effect. Its ports listen on every node interface,
+  so the metrics endpoint (and pprof, if `thorasOperator.pprof.enabled`; leave
+  it off) is reachable by anything that can reach the node. It still runs as a
+  non-root user with every capability dropped. The Pod Security `baseline` and
+  `restricted` levels refuse host networking, so the release namespace needs
+  the `privileged` level.
+- The operator's connections to other pods come from node or tunnel
+  addresses. With `featureFlags.enablePrometheusMetricScraping`, it scrapes
+  workload pods directly, so policies that admit the operator by pod or
+  namespace selector must admit those addresses instead.
+- The control plane must be allowed to reach the nodes on `9443`. Nodes that
+  carry the EKS cluster security group (managed node groups by default)
+  already allow it; a node security group of your own must allow inbound TCP
+  `9443` from the cluster security group.
+
+With `networkPolicy.enabled`, the collector's policy must admit the operator's
+TimescaleDB traffic, which now comes from node addresses rather than a pod. The
+`cilium` flavor admits the `host` and `remote-node` entities on the TimescaleDB
+port; use it on a Cilium CNI, where CIDR rules don't match node addresses.
+The `kubernetes` flavor admits `thorasOperator.hostNetwork.sourceCIDRs` on that
+port, and fails the render if the list is empty:
+
+```yaml
+networkPolicy:
+  enabled: true
+thorasOperator:
+  hostNetwork:
+    enabled: true
+    sourceCIDRs:
+      - 10.0.0.0/16        # node subnets
+      - 192.168.12.64/32   # each node's Calico VXLAN tunnel address
+```
+
+On overlay CNIs, traffic from a host-network pod to a pod on another node
+leaves through the tunnel, with the sending node's tunnel address as its source,
+not its node IP. On Calico VXLAN, list each node's
+`projectcalico.org/IPv4VXLANTunnelAddr` annotation as a `/32`:
+
+```bash
+kubectl get nodes -o jsonpath='{range .items[*]}{.metadata.annotations.projectcalico\.org/IPv4VXLANTunnelAddr}{"\n"}{end}'
+```
+
+Tunnel addresses change when nodes are replaced, so the list needs updating
+with the node group. Listing the Calico IP pool CIDR instead covers every
+tunnel address, but it also admits every pod in the cluster on the TimescaleDB
+port.
+
 ### Extra objects
 
 `extraObjects` deploys arbitrary manifests alongside Thoras, e.g. an
@@ -866,6 +946,9 @@ The following flags are considered temporary and gate access to specific behavio
 | thorasOperator.pauseStateMigration.argocdInstanceLabelKey | String  | `"app.kubernetes.io/instance"`                                          | Argo CD instance label key to detach when preserving runtime scaling pause state. Match `application.instanceLabelKey` in `argocd-cm` for custom label tracking. |
 | thorasOperator.pauseStateMigration.resources              | Object  | `{"limits":{"memory":"64Mi"},"requests":{"cpu":"10m","memory":"16Mi"}}` | Resources for the scaling pause state migration hook.                                                                                                            |
 | thorasOperator.postUpgradeHook.enabled                    | Boolean | true                                                                    | Runs the operator's post-upgrade migration steps as a Job after each upgrade; requires thorasVersion 4.120.0+                                                    |
+| thorasOperator.hostNetwork.enabled                        | Boolean | false                                                                   | Runs the operator on the node's network so the API server can reach its webhooks on node IPs; see [Operator on the host network](#operator-on-the-host-network)  |
+| thorasOperator.hostNetwork.dnsPolicy                      | String  | ClusterFirstWithHostNet                                                 | Operator `dnsPolicy` when `hostNetwork.enabled`                                                                                                                  |
+| thorasOperator.hostNetwork.sourceCIDRs                    | List    | []                                                                      | Addresses the collector admits on the TimescaleDB port for a host-network operator; required with `networkPolicy.enabled` and the `kubernetes` flavor            |
 | thorasOperator.serviceAccount.name                        | String  | thoras-operator                                                         | Service account name for Thoras operator pod                                                                                                                     |
 | thorasOperator.podAnnotations                             | Object  | {}                                                                      | Pod Annotations for Thoras Operator                                                                                                                              |
 | thorasOperator.labels                                     | Object  | {}                                                                      | Pod/service labels for Thoras Operator                                                                                                                           |

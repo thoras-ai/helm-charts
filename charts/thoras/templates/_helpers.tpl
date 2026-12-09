@@ -62,6 +62,14 @@ podAntiAffinity:
 {{- end }}
 
 {{/*
+Truthy when the operator runs in the node's network namespace. Nil-safe for
+stored values that predate thorasOperator.hostNetwork.
+*/}}
+{{- define "thoras.operatorHostNetwork" -}}
+{{- if (dig "hostNetwork" "enabled" false (.Values.thorasOperator | default dict)) }}true{{- end }}
+{{- end }}
+
+{{/*
 Default affinity for thorasOperator - soft anti-affinity with self to spread replicas across nodes
 */}}
 {{- define "thoras.thorasOperator.defaultAffinity" -}}

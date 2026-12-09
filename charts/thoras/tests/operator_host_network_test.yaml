@@ -1,0 +1,138 @@
+suite: Operator host network
+templates:
+  - operator/deployment.yaml
+  - collector/network-policy.yaml
+tests:
+  - it: Keeps the operator on the pod network by default
+    template: operator/deployment.yaml
+    asserts:
+      - notExists:
+          path: spec.template.spec.hostNetwork
+      - notExists:
+          path: spec.template.spec.dnsPolicy
+      - notExists:
+          path: spec.strategy
+
+  - it: Runs the operator on the host network with cluster DNS and no surge
+    template: operator/deployment.yaml
+    set:
+      thorasOperator.hostNetwork.enabled: true
+    asserts:
+      - equal:
+          path: spec.template.spec.hostNetwork
+          value: true
+      - equal:
+          path: spec.template.spec.dnsPolicy
+          value: ClusterFirstWithHostNet
+      - equal:
+          path: spec.strategy
+          value:
+            type: RollingUpdate
+            rollingUpdate:
+              maxSurge: 0
+              maxUnavailable: 1
+
+  - it: Lets the host-network dnsPolicy be overridden
+    template: operator/deployment.yaml
+    set:
+      thorasOperator.hostNetwork.enabled: true
+      thorasOperator.hostNetwork.dnsPolicy: Default
+    asserts:
+      - equal:
+          path: spec.template.spec.dnsPolicy
+          value: Default
+
+  - it: Falls back to ClusterFirstWithHostNet when stored values lack dnsPolicy
+    template: operator/deployment.yaml
+    set:
+      thorasOperator.hostNetwork:
+        enabled: true
+    asserts:
+      - equal:
+          path: spec.template.spec.dnsPolicy
+          value: ClusterFirstWithHostNet
+
+  - it: Renders the operator when stored values predate hostNetwork
+    template: operator/deployment.yaml
+    set:
+      thorasOperator.hostNetwork: null
+    asserts:
+      - notExists:
+          path: spec.template.spec.hostNetwork
+
+  - it: Leaves the collector policy alone when the operator is on the pod network
+    template: collector/network-policy.yaml
+    set:
+      networkPolicy.enabled: true
+    asserts:
+      - lengthEqual:
+          path: spec.ingress
+          count: 1
+
+  - it: Admits the operator's source CIDRs on the TimescaleDB port only
+    template: collector/network-policy.yaml
+    set:
+      networkPolicy.enabled: true
+      thorasOperator.hostNetwork.enabled: true
+      thorasOperator.hostNetwork.sourceCIDRs:
+        - 10.0.0.0/16
+        - 192.168.12.64/32
+    asserts:
+      - contains:
+          path: spec.ingress
+          content:
+            from:
+              - ipBlock:
+                  cidr: 10.0.0.0/16
+              - ipBlock:
+                  cidr: 192.168.12.64/32
+            ports:
+              - port: 5432
+                protocol: TCP
+
+  - it: Refuses a host-network operator the kubernetes collector policy would block
+    template: collector/network-policy.yaml
+    set:
+      networkPolicy.enabled: true
+      thorasOperator.hostNetwork.enabled: true
+    asserts:
+      - failedTemplate:
+          errorPattern: "thorasOperator.hostNetwork.sourceCIDRs"
+
+  - it: Needs no source CIDRs without network policies
+    template: collector/network-policy.yaml
+    set:
+      thorasOperator.hostNetwork.enabled: true
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: Needs no source CIDRs with an external TimescaleDB
+    template: collector/network-policy.yaml
+    set:
+      networkPolicy.enabled: true
+      thorasOperator.hostNetwork.enabled: true
+      externalTimescale.dsn: postgres://db.example.com:5432/thoras
+    asserts:
+      - notFailedTemplate: {}
+      - lengthEqual:
+          path: spec.ingress
+          count: 1
+
+  - it: Admits the host and remote-node entities on the TimescaleDB port with Cilium
+    template: collector/network-policy.yaml
+    set:
+      networkPolicy.enabled: true
+      networkPolicy.flavor: cilium
+      thorasOperator.hostNetwork.enabled: true
+    asserts:
+      - contains:
+          path: spec.ingress
+          content:
+            fromEntities:
+              - host
+              - remote-node
+            toPorts:
+              - ports:
+                  - port: "5432"
+                    protocol: TCP
