@@ -201,7 +201,13 @@ kubectl delete clusteraiscaletemplates --all --wait=true --timeout=5m \
 `--timeout 12m` covers the pre-delete hook, which can run for up to 10
 minutes when the operator can't process finalizers, plus the time before the
 hook job starts. Helm's default of 5 minutes can end the uninstall while the
-hook is still cleaning up; run it again if that happens.
+hook is still cleaning up; run it again if that happens. On chart 5.8.x and
+earlier, the timed-out uninstall leaves the hook job behind, and the retry
+fails creating it again. Delete the job first:
+
+```sh
+kubectl delete job thoras-pre-delete-hook -n <namespace> --ignore-not-found
+```
 
 If an uninstall is already stuck, remove the finalizer from each template:
 
