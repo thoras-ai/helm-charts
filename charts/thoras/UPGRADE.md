@@ -189,12 +189,13 @@ nothing is left to remove the templates' `thoras.ai/template-managed-ast-cleanup
 finalizer. The uninstall waits until its timeout, and the CRDs stay behind.
 Later operator versions delete templates first, while the operator still runs.
 
-On those versions, delete the templates before you uninstall, and wait for the
-command to return:
+On those versions, delete the templates before you uninstall. The `&&` runs
+the uninstall only if every template is gone, because the operator has to be
+running to remove their finalizer:
 
 ```sh
-kubectl delete clusteraiscaletemplates --all --wait=true --timeout=5m
-helm uninstall thoras -n thoras
+kubectl delete clusteraiscaletemplates --all --wait=true --timeout=5m \
+  && helm uninstall <release-name> -n <namespace>
 ```
 
 If an uninstall is already stuck, remove the finalizer from each template:
