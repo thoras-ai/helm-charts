@@ -54,3 +54,14 @@ tests:
       - equal:
           path: metadata.namespace
           value: thoras
+  - it: makes the Role and RoleBinding pre-delete hooks created before the hook Job
+    asserts:
+      - equal:
+          path: metadata.annotations["helm.sh/hook"]
+          value: pre-delete
+      - equal:
+          path: metadata.annotations["helm.sh/hook-weight"]
+          value: "-1"
+      - equal:
+          path: metadata.annotations["helm.sh/hook-delete-policy"]
+          value: before-hook-creation,hook-succeeded,hook-failed
