@@ -24,12 +24,24 @@ spec:
       {{- $userAnnotations := or .Values.podAnnotations .Values.metricsCollector.podAnnotations }}
       {{- $chartTimescale := and .Values.metricsCollector.timescale.config.enabled (not (include "thoras.externalTimescaleEnabled" .)) }}
       {{- $timescaleTls := include "thoras.timescaleTlsEnabled" . }}
-      {{- if or $userAnnotations $chartTimescale }}
+      {{- /* Only a bundled database needs protecting. A missing block (stored values under
+             --reuse-values) renders nothing, so the pod template, and an emptyDir database, stay put. */}}
+      {{- $protect := dict }}
+      {{- if not (include "thoras.externalTimescaleEnabled" .) }}
+        {{- $dp := .Values.metricsCollector.disruptionProtection | default dict }}
+        {{- if dig "clusterAutoscaler" false $dp }}
+          {{- $_ := set $protect "cluster-autoscaler.kubernetes.io/safe-to-evict" "false" }}
+        {{- end }}
+        {{- if dig "karpenter" false $dp }}
+          {{- $_ := set $protect "karpenter.sh/do-not-disrupt" "true" }}
+        {{- end }}
+      {{- end }}
+      {{- if or $userAnnotations $chartTimescale $protect }}
       annotations:
         {{- if $chartTimescale }}
         checksum/config: {{ include "thoras.timescaleConfigData" . | sha256sum }}
         {{- end }}
-        {{- with include "thoras.podAnnotations" (dict "root" $ "component" .Values.metricsCollector.podAnnotations) }}
+        {{- with include "thoras.podAnnotations" (dict "root" $ "component" .Values.metricsCollector.podAnnotations "defaults" $protect) }}
           {{- . | trim | nindent 8 }}
         {{- end }}
       {{- end }}

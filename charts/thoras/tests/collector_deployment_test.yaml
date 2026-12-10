@@ -45,8 +45,10 @@ tests:
           value:
             app: metrics-collector
             app.kubernetes.io/name: thoras
-      - notExists:
+      - equal:
           path: spec.template.metadata.annotations
+          value:
+            cluster-autoscaler.kubernetes.io/safe-to-evict: "false"
   - it: Should mount pvc when in persistence mode
     set:
       metricsCollector:
@@ -192,6 +194,9 @@ tests:
     set:
       metricsCollector:
         podAnnotations: {}
+        disruptionProtection:
+          clusterAutoscaler: false
+          karpenter: false
     template: collector/deployment.yaml
     asserts:
       - notExists:
@@ -376,3 +381,76 @@ tests:
           content:
             name: reset-wal-on-startup
           any: true
+  - it: Protects the bundled database from Cluster Autoscaler scale-down by default, not from Karpenter
+    template: collector/deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.metadata.annotations["cluster-autoscaler.kubernetes.io/safe-to-evict"]
+          value: "false"
+      - notExists:
+          path: spec.template.metadata.annotations["karpenter.sh/do-not-disrupt"]
+  - it: Adds karpenter.sh/do-not-disrupt when disruptionProtection.karpenter is on
+    set:
+      metricsCollector:
+        disruptionProtection:
+          karpenter: true
+    template: collector/deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.metadata.annotations["karpenter.sh/do-not-disrupt"]
+          value: "true"
+      - equal:
+          path: spec.template.metadata.annotations["cluster-autoscaler.kubernetes.io/safe-to-evict"]
+          value: "false"
+  - it: Adds no autoscaler annotations when both disruptionProtection settings are off
+    set:
+      metricsCollector:
+        disruptionProtection:
+          clusterAutoscaler: false
+          karpenter: false
+    template: collector/deployment.yaml
+    asserts:
+      - notExists:
+          path: spec.template.metadata.annotations["cluster-autoscaler.kubernetes.io/safe-to-evict"]
+      - notExists:
+          path: spec.template.metadata.annotations["karpenter.sh/do-not-disrupt"]
+  # Stored values from before disruptionProtection existed must leave the pod
+  # template as it was, or the upgrade restarts the database.
+  - it: Adds no autoscaler annotations when disruptionProtection is missing from stored values
+    set:
+      metricsCollector:
+        disruptionProtection: null
+    template: collector/deployment.yaml
+    asserts:
+      - notExists:
+          path: spec.template.metadata.annotations
+  - it: Adds no autoscaler annotations when TimescaleDB is external
+    set:
+      externalTimescale:
+        dsn: "postgres://user:pass@ext-db:5432/tsdb"
+      metricsCollector:
+        disruptionProtection:
+          karpenter: true
+    template: collector/deployment.yaml
+    asserts:
+      - notExists:
+          path: spec.template.metadata.annotations["cluster-autoscaler.kubernetes.io/safe-to-evict"]
+      - notExists:
+          path: spec.template.metadata.annotations["karpenter.sh/do-not-disrupt"]
+  - it: podAnnotations override the disruptionProtection annotations
+    set:
+      podAnnotations:
+        karpenter.sh/do-not-disrupt: "false"
+      metricsCollector:
+        disruptionProtection:
+          karpenter: true
+        podAnnotations:
+          cluster-autoscaler.kubernetes.io/safe-to-evict: "true"
+    template: collector/deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.metadata.annotations["cluster-autoscaler.kubernetes.io/safe-to-evict"]
+          value: "true"
+      - equal:
+          path: spec.template.metadata.annotations["karpenter.sh/do-not-disrupt"]
+          value: "false"

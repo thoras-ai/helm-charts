@@ -590,6 +590,8 @@ Default matches snapshot:
         type: Recreate
       template:
         metadata:
+          annotations:
+            cluster-autoscaler.kubernetes.io/safe-to-evict: "false"
           labels:
             app: metrics-collector
             app.kubernetes.io/name: thoras

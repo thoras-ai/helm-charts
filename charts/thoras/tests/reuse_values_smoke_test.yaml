@@ -157,3 +157,9 @@ tests:
       thorasDashboard.auth.cookieSameSite: null
     asserts:
       - notFailedTemplate: {}
+
+  - it: All templates render when metricsCollector.disruptionProtection is missing from stored values
+    set:
+      metricsCollector.disruptionProtection: null
+    asserts:
+      - notFailedTemplate: {}

@@ -438,6 +438,22 @@ metricsCollector:
     enabled: false
     maxUnavailable: 1
     # minAvailable:
+  # Keeps node autoscalers from evicting the pod that runs the bundled
+  # TimescaleDB. An eviction drops every database connection until the pod is
+  # back, and without persistence deletes the stored metrics. Has no effect with
+  # an external TimescaleDB. A key in podAnnotations overrides either setting.
+  # Changing either setting restarts the database once. See "Keeping autoscalers
+  # from moving the bundled database" in the README.
+  disruptionProtection:
+    # Adds cluster-autoscaler.kubernetes.io/safe-to-evict: "false", so Cluster
+    # Autoscaler doesn't scale down the pod's node. Node upgrades and manual
+    # drains still move the pod.
+    clusterAutoscaler: true
+    # Adds karpenter.sh/do-not-disrupt: "true", so Karpenter doesn't consolidate
+    # the pod's node. It also holds the node through drift and, unless the
+    # NodePool sets terminationGracePeriod, past expireAfter. Read the README
+    # before turning it on.
+    karpenter: false
   service:
     annotations: {}
   serviceAccount:

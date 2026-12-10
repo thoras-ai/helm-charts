@@ -31,12 +31,13 @@ app.kubernetes.io/instance: {{ .root.Release.Name }}
 {{- end -}}
 
 {{/*
-Pod annotations - merges global podAnnotations with component-specific podAnnotations.
-Component annotations override global ones (same key = component wins).
+Pod annotations - merges chart defaults, global podAnnotations and component-specific podAnnotations.
+Later sources win on the same key: component over global over defaults, so users can override a chart default.
 Usage: include "thoras.podAnnotations" (dict "root" . "component" .Values.thorasWorker.podAnnotations)
+Optional: "defaults" (dict) - annotations the chart sets unless the user sets the same key.
 */}}
 {{- define "thoras.podAnnotations" -}}
-{{- $merged := mergeOverwrite (deepCopy (.root.Values.podAnnotations | default dict)) (.component | default dict) }}
+{{- $merged := mergeOverwrite (deepCopy (.defaults | default dict)) (deepCopy (.root.Values.podAnnotations | default dict)) (.component | default dict) }}
 {{- if $merged }}
 {{- toYaml $merged }}
 {{- end }}
