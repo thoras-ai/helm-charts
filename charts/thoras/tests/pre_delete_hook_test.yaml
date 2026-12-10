@@ -69,3 +69,13 @@ tests:
           path: spec.template.spec.containers[0].resources.limits
       - exists:
           path: spec.template.spec.containers[0].resources.requests
+
+  - it: passes its namespace to the uninstall step
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: POD_NAMESPACE
+            valueFrom:
+              fieldRef:
+                fieldPath: metadata.namespace

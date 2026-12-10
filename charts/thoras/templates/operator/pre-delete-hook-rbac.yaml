@@ -1,0 +1,50 @@
+---
+# Lets the pre-delete hook stop the operator before its final AIScaleTarget
+# check, also when rbac.namespaces leaves the release namespace out of the
+# operator's own roles.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: thoras-pre-delete-hook
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "thoras.resourceLabels" (dict "root" . "component" .Values.thorasOperator.labels) | nindent 4 }}
+rules:
+- apiGroups:
+  - apps
+  resources:
+  - deployments
+  resourceNames:
+  - thoras-operator
+  verbs:
+  - get
+- apiGroups:
+  - apps
+  resources:
+  - deployments/scale
+  resourceNames:
+  - thoras-operator
+  verbs:
+  - patch
+- apiGroups:
+  - ""
+  resources:
+  - pods
+  verbs:
+  - list
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: thoras-pre-delete-hook
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "thoras.resourceLabels" (dict "root" . "component" .Values.thorasOperator.labels) | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: thoras-pre-delete-hook
+subjects:
+- kind: ServiceAccount
+  name: {{ .Values.thorasOperator.serviceAccount.name }}
+  namespace: {{ .Release.Namespace }}
