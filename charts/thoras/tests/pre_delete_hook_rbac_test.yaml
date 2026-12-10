@@ -1,0 +1,67 @@
+suite: Pre-delete hook RBAC
+templates:
+  - operator/pre-delete-hook-rbac.yaml
+release:
+  namespace: thoras
+tests:
+  - it: lets the hook scale only the operator Deployment in the release namespace
+    documentIndex: 0
+    asserts:
+      - isKind:
+          of: Role
+      - equal:
+          path: metadata.namespace
+          value: thoras
+      - contains:
+          path: rules
+          content:
+            apiGroups: [apps]
+            resources: [deployments]
+            resourceNames: [thoras-operator]
+            verbs: [get]
+      - contains:
+          path: rules
+          content:
+            apiGroups: [apps]
+            resources: [deployments/scale]
+            resourceNames: [thoras-operator]
+            verbs: [patch]
+      - contains:
+          path: rules
+          content:
+            apiGroups: [""]
+            resources: [pods]
+            verbs: [list]
+
+  - it: binds the role to the operator service account
+    documentIndex: 1
+    asserts:
+      - isKind:
+          of: RoleBinding
+      - equal:
+          path: subjects[0]
+          value:
+            kind: ServiceAccount
+            name: thoras-operator
+            namespace: thoras
+
+  - it: renders with rbac.namespaces set
+    set:
+      rbac:
+        namespaces: [workloads]
+    documentIndex: 0
+    asserts:
+      - equal:
+          path: metadata.namespace
+          value: thoras
+  - it: makes the Role and RoleBinding pre-delete hooks created before the hook Job
+    asserts:
+      - equal:
+          path: metadata.annotations["helm.sh/hook"]
+          value: pre-delete
+      - equal:
+          path: metadata.annotations["helm.sh/hook-weight"]
+          value: "-1"
+      - equal:
+          path: metadata.annotations["helm.sh/hook-delete-policy"]
+          value: before-hook-creation,hook-succeeded,hook-failed

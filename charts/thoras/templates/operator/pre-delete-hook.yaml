@@ -47,6 +47,10 @@ spec:
             drop: [ALL]
         command: ["/app/operator", "uninstall"]
         env:
+          - name: POD_NAMESPACE
+            valueFrom:
+              fieldRef:
+                fieldPath: metadata.namespace
           {{- with include "thoras.fipsGoEnv" . }}{{- . | nindent 10 }}{{- end }}
           {{- with include "thoras.globalEnv" . }}{{- . | nindent 10 }}{{- end }}
         {{- $preDeleteHook := .Values.thorasOperator.preDeleteHook | default dict }}
