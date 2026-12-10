@@ -21,6 +21,24 @@ pin to take the chart's default version, or set it to 4.133.0 or later.
 `thorasOperator.imageTag` overrides `thorasVersion` for the operator image, so
 check it as well.
 
+### Forecast workers before 4.135.0 write pickle models from chart 5.16.0
+
+From chart 5.16.0 the forecast worker no longer gets `WRITE_UBJ_ARTIFACTS`,
+because from 4.135.0 it always writes the versioned model format. Forecast
+workers before 4.135.0 default that variable to `false`, so if you pin
+`thorasVersion` or `thorasForecast.imageTag` to one of them, newly trained
+models are written as pickle again. From 4.135.0 the worker refuses to load
+pickle models and retrains them. Take 4.135.0 or later, or, while you stay on
+an older forecast worker, set the variable yourself:
+
+```yaml
+env:
+  - name: WRITE_UBJ_ARTIFACTS
+    value: "true"
+```
+
+Remove the entry once the forecast worker runs 4.135.0 or later.
+
 ### Stored metrics are lost unless persistence is on
 
 Chart 5.17.0 moves the bundled TimescaleDB to `2.28.5-pg16`, so upgrading from
