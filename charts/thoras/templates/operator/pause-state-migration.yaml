@@ -138,10 +138,11 @@ spec:
           host=${KUBERNETES_SERVICE_HOST:?} port=${KUBERNETES_SERVICE_PORT:?}
           case "$host" in *:*) host="[$host]" ;; esac
           # Patch metadata only: the pause value belongs to the API server.
-          # Retries end about 80s in, leaving the rest of activeDeadlineSeconds for
-          # scheduling and image pull.
-          status=$(curl --silent --show-error --connect-timeout 5 --max-time 20 \
-            --retry 8 --retry-delay 3 --retry-max-time 60 --retry-connrefused \
+          # Transport errors and 408/429/5xx are retried; other HTTP statuses are
+          # not. Each pod gives up within about 45s, so both backoffLimit attempts
+          # fit in activeDeadlineSeconds.
+          status=$(curl --silent --show-error --globoff --connect-timeout 5 --max-time 15 \
+            --retry 8 --retry-delay 3 --retry-max-time 30 --retry-all-errors \
             --cacert /var/run/secrets/kubernetes.io/serviceaccount/ca.crt \
             -H "Authorization: Bearer $token" -H 'Content-Type: application/merge-patch+json' \
             -X PATCH --data "$MIGRATION_PATCH" --output /dev/null --write-out '%{http_code}' \

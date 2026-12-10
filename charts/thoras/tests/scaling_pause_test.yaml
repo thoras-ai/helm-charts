@@ -94,19 +94,44 @@ tests:
   - equal:
       path: spec.activeDeadlineSeconds
       value: 120
-- it: migration reaches the API server without cluster DNS and retries
+- it: migration reaches the API server by service IP, not cluster DNS
   template: operator/pause-state-migration.yaml
   documentSelector: *id001
   asserts:
   - matchRegex:
       path: spec.template.spec.containers[0].command[2]
-      pattern: 'https://\$host:\$port/api/v1/'
-  - notMatchRegex:
-      path: spec.template.spec.containers[0].command[2]
-      pattern: kubernetes\.default\.svc
+      pattern: 'host=\$\{KUBERNETES_SERVICE_HOST:\?\} port=\$\{KUBERNETES_SERVICE_PORT:\?\}'
   - matchRegex:
       path: spec.template.spec.containers[0].command[2]
-      pattern: --retry-max-time 60 --
+      pattern: 'case "\$host" in \*:\*\) host="\[\$host\]"'
+  - matchRegex:
+      path: spec.template.spec.containers[0].command[2]
+      pattern: '"https://\$host:\$port/api/v1/namespaces/'
+  - notMatchRegex:
+      path: spec.template.spec.containers[0].command[2]
+      pattern: kubernetes\.default
+- it: migration retries transport errors within the Job deadline
+  template: operator/pause-state-migration.yaml
+  documentSelector: *id001
+  asserts:
+  - matchRegex:
+      path: spec.template.spec.containers[0].command[2]
+      pattern: --retry-all-errors
+  - matchRegex:
+      path: spec.template.spec.containers[0].command[2]
+      pattern: "--retry-max-time 30 "
+  - matchRegex:
+      path: spec.template.spec.containers[0].command[2]
+      pattern: "--max-time 15 "
+  - notMatchRegex:
+      path: spec.template.spec.containers[0].command[2]
+      pattern: --fail
+  - equal:
+      path: spec.backoffLimit
+      value: 1
+  - equal:
+      path: spec.activeDeadlineSeconds
+      value: 120
 - it: patch retains the object and detaches both default tracking methods
   template: operator/pause-state-migration.yaml
   documentSelector: *id001
