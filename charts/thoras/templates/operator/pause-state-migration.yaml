@@ -133,12 +133,20 @@ spec:
         - -ec
         - |
           token=$(cat /var/run/secrets/kubernetes.io/serviceaccount/token)
+          # The service IP from the environment, as client-go uses, so the hook
+          # does not depend on cluster DNS, which may not be up on a new cluster.
+          host=${KUBERNETES_SERVICE_HOST:?} port=${KUBERNETES_SERVICE_PORT:?}
+          case "$host" in *:*) host="[$host]" ;; esac
           # Patch metadata only: the pause value belongs to the API server.
-          status=$(curl --silent --show-error --connect-timeout 10 --max-time 30 \
+          # Transport errors and 408/429/5xx are retried; other HTTP statuses are
+          # not. Each pod gives up within 30s, so both backoffLimit attempts
+          # fit in activeDeadlineSeconds.
+          status=$(curl --silent --show-error --globoff --connect-timeout 5 --max-time 10 \
+            --retry 8 --retry-delay 3 --retry-max-time 17 --retry-all-errors \
             --cacert /var/run/secrets/kubernetes.io/serviceaccount/ca.crt \
             -H "Authorization: Bearer $token" -H 'Content-Type: application/merge-patch+json' \
             -X PATCH --data "$MIGRATION_PATCH" --output /dev/null --write-out '%{http_code}' \
-            "https://kubernetes.default.svc/api/v1/namespaces/$POD_NAMESPACE/configmaps/thoras-operator-system-config")
+            "https://$host:$port/api/v1/namespaces/$POD_NAMESPACE/configmaps/thoras-operator-system-config")
           case "$status" in
             200) echo "Preserved scaling pause configuration" ;;
             404) echo "No scaling pause configuration to migrate" ;;
