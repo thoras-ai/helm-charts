@@ -151,3 +151,9 @@ tests:
       thorasOperator.hostNetwork: null
     asserts:
       - notFailedTemplate: {}
+
+  - it: All templates render when thorasDashboard.auth.cookieSameSite is missing from stored values
+    set:
+      thorasDashboard.auth.cookieSameSite: null
+    asserts:
+      - notFailedTemplate: {}

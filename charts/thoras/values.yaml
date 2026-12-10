@@ -897,6 +897,12 @@ thorasDashboard:
     # breaks Safari when reaching the dashboard through kubectl port-forward.
     # Recommended in production: enable this and terminate TLS at the edge.
     cookieSecure: false
+    # SameSite attribute on the session cookie: lax, strict, none, or "" to
+    # omit it and leave the browser default. lax blocks cross-site POSTs (CSRF)
+    # but keeps the OIDC callback working; strict can break that callback,
+    # which is a cross-site top-level navigation. none requires cookieSecure.
+    # Applies to both modes.
+    cookieSameSite: lax
     # oauth2-proxy sidecar resources.
     resources:
       limits:
