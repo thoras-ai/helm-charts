@@ -233,8 +233,16 @@ Almost every secret/credential is configured via the chart one of three ways, in
 ### Registering a cluster automatically
 
 Instead of creating each cluster through the console API and copying its key into
-values, one secret shared across the fleet lets a cluster register itself. Read it from
-the console install:
+values, you can give every cluster the same join secret. A cluster uses it only to
+register, and receives its own cluster key, which it sends data with from then on.
+Rotating the join secret doesn't affect clusters that have already joined.
+
+Joining is off on the console by default. The console chart's
+[Joining by itself](../thoras-console/README.md#joining-by-itself) covers turning it on,
+and [Allowing a rejoin](../thoras-console/README.md#allowing-a-rejoin) covers letting a
+cluster join again.
+
+Once it's on, read the join secret from the console install:
 
 ```bash
 kubectl get secret thoras-console-config-controller -n thoras-console \
