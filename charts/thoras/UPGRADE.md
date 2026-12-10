@@ -195,13 +195,13 @@ running to remove their finalizer:
 
 ```sh
 kubectl delete clusteraiscaletemplates --all --wait=true --timeout=5m \
-  && helm uninstall <release-name> -n <namespace> --timeout 10m
+  && helm uninstall <release-name> -n <namespace> --timeout 12m
 ```
 
-`--timeout 10m` covers the pre-delete hook, which runs for up to 10 minutes
-when the operator can't process finalizers. Helm's default of 5 minutes can
-end the uninstall while the hook is still cleaning up; run it again if that
-happens.
+`--timeout 12m` covers the pre-delete hook, which can run for up to 10
+minutes when the operator can't process finalizers, plus the time before the
+hook job starts. Helm's default of 5 minutes can end the uninstall while the
+hook is still cleaning up; run it again if that happens.
 
 If an uninstall is already stuck, remove the finalizer from each template:
 
