@@ -180,6 +180,31 @@ kubectl get aiscaletargets,clusteraiscaletemplates -A -o json \
     | [$o.kind, ($o.metadata.namespace // "-"), $o.metadata.name, ($list | join(","))] | @tsv'
 ```
 
+## Uninstalling when you use ClusterAIScaleTemplates
+
+With operator 4.137.0 and earlier, `helm uninstall` hangs if the cluster has
+any ClusterAIScaleTemplate. The pre-delete hook cleans up AIScaleTargets but not
+templates. Helm then deletes the templates' CRD after the operator is gone, and
+nothing is left to remove the templates' `thoras.ai/template-managed-ast-cleanup`
+finalizer. The uninstall waits until its timeout, and the CRDs stay behind.
+Later operator versions delete templates first, while the operator still runs.
+
+On those versions, delete the templates before you uninstall, and wait for the
+command to return:
+
+```sh
+kubectl delete clusteraiscaletemplates --all --wait=true --timeout=5m
+helm uninstall thoras -n thoras
+```
+
+If an uninstall is already stuck, remove the finalizer from each template:
+
+```sh
+for t in $(kubectl get clusteraiscaletemplates -o name); do
+  kubectl patch "$t" --type merge -p '{"metadata":{"finalizers":null}}'
+done
+```
+
 ## To 5.x
 
 All users should read the following [Changes Overview](#changes-overview).
