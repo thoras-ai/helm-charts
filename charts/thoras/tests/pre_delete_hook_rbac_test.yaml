@@ -16,6 +16,13 @@ tests:
           path: rules
           content:
             apiGroups: [apps]
+            resources: [deployments]
+            resourceNames: [thoras-operator]
+            verbs: [get]
+      - contains:
+          path: rules
+          content:
+            apiGroups: [apps]
             resources: [deployments/scale]
             resourceNames: [thoras-operator]
             verbs: [patch]
