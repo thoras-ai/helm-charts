@@ -217,6 +217,20 @@ for t in $(kubectl get clusteraiscaletemplates -o name); do
 done
 ```
 
+If it is stuck on AIScaleTargets instead (for example one created while the
+uninstall ran), remove theirs:
+
+```sh
+kubectl get aiscaletargets -A \
+  -o jsonpath='{range .items[*]}{.metadata.namespace}{" "}{.metadata.name}{"\n"}{end}' |
+  while read -r ns name; do
+    kubectl patch aiscaletarget "$name" -n "$ns" --type merge -p '{"metadata":{"finalizers":null}}'
+  done
+```
+
+This skips the operator's cleanup for those AIScaleTargets, so workloads it
+had resized keep their current requests.
+
 ## To 5.x
 
 All users should read the following [Changes Overview](#changes-overview).
