@@ -94,6 +94,19 @@ tests:
   - equal:
       path: spec.activeDeadlineSeconds
       value: 120
+- it: migration reaches the API server without cluster DNS and retries
+  template: operator/pause-state-migration.yaml
+  documentSelector: *id001
+  asserts:
+  - matchRegex:
+      path: spec.template.spec.containers[0].command[2]
+      pattern: 'https://\$host:\$port/api/v1/'
+  - notMatchRegex:
+      path: spec.template.spec.containers[0].command[2]
+      pattern: kubernetes\.default\.svc
+  - matchRegex:
+      path: spec.template.spec.containers[0].command[2]
+      pattern: --retry-max-time 60 --
 - it: patch retains the object and detaches both default tracking methods
   template: operator/pause-state-migration.yaml
   documentSelector: *id001
