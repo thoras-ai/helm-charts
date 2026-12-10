@@ -382,10 +382,10 @@ spec:
                 name: {{ $password.name }}
                 key: {{ $password.key }}
         {{- end }}
-          - name: SERVICE_CHART_VERSION
-            value: {{ .Chart.Version | quote }}
-          - name: SERVICE_PLATFORM_VERSION
-            value: {{ .Values.thorasVersion | quote }}
+          {{- /* No chart version here: a pod template that changes on every
+                 chart release recreates the pod, which wipes the bundled
+                 TimescaleDB when persistence is off. blob-service reads
+                 neither version. */}}
           - name: SERVICE_PORT
             value: {{ .Values.metricsCollector.blobService.containerPort | quote }}
           {{- with include "thoras.slackEnv" (dict "root" . "prefix" "SERVICE_") }}{{- . | nindent 10 }}{{- end }}
