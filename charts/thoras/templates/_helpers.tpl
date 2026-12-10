@@ -1130,3 +1130,12 @@ thoras.globalEnv so a user-supplied GODEBUG in `env` wins.
   value: fips140=on
 {{- end -}}
 {{- end -}}
+
+{{/*
+Values stored by a release that predates podEligibilityMaxWarmup have no key,
+so fall back to the default; an explicit 0 must still render as "0".
+*/}}
+{{- define "thoras.podEligibilityMaxWarmup" -}}
+{{- $warmup := .Values.thorasForecast.podEligibilityMaxWarmup -}}
+{{- if kindIs "invalid" $warmup -}}2h{{- else -}}{{ toString $warmup }}{{- end -}}
+{{- end }}
