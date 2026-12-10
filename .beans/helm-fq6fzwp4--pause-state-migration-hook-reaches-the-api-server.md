@@ -22,7 +22,7 @@ The pause-state migration is a pre-install and pre-upgrade hook, so it can run o
 ## Decision
 - The curl (non-FIPS) path addresses the API server by `KUBERNETES_SERVICE_HOST` and `KUBERNETES_SERVICE_PORT`, as client-go's in-cluster config does. The hook does not depend on cluster DNS.
 - curl retries transport errors and 408/429/5xx (`--retry-all-errors` without `--fail`). Other HTTP statuses, including 401, 403 and 409, fail at once.
-- Each pod gives up within 30s (`--max-time 10`, `--retry-max-time 20`), the same per-pod cap as the single 30s attempt it replaces, so both attempts fit inside the existing `activeDeadlineSeconds: 120` with room for scheduling and image pull. `backoffLimit` and the deadline are unchanged.
+- Each pod gives up within 30s (`--max-time 10`, `--retry-max-time 17`, which leaves room for the 3s `--retry-delay` before a last transfer), the same per-pod cap as the single 30s attempt it replaces, so both attempts fit inside the existing `activeDeadlineSeconds: 120` with room for scheduling and image pull. `backoffLimit` and the deadline are unchanged.
 - The FIPS path (`/app/operator migrate-pause-state`) keeps one attempt per pod under a 30s context. It already uses the in-cluster config, so it never depended on DNS; it now retries less than the curl path does.
 
 ## Options considered

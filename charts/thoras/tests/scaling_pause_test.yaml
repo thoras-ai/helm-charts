@@ -119,7 +119,7 @@ tests:
       pattern: --retry-all-errors
   - matchRegex:
       path: spec.template.spec.containers[0].command[2]
-      pattern: "--retry-max-time 20 "
+      pattern: "--retry-max-time 17 "
   - matchRegex:
       path: spec.template.spec.containers[0].command[2]
       pattern: "--max-time 10 "
