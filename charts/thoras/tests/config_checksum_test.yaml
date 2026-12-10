@@ -80,7 +80,7 @@ tests:
             enabled: false
     asserts:
       - notExists:
-          path: spec.template.metadata.annotations
+          path: spec.template.metadata.annotations['checksum/config']
 
   - it: Collector has no checksum when timescale is external
     template: collector/deployment.yaml

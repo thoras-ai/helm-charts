@@ -304,6 +304,43 @@ so confirm the keys first. The default flips in 6.0, when the templates are
 removed. See
 [UPGRADE.md](./UPGRADE.md#in-cluster-secret-seeding-and-update-monitoring).
 
+### Keeping autoscalers from moving the bundled database
+
+The `metrics-collector` pod runs the bundled TimescaleDB. When a node
+autoscaler evicts it to consolidate a node, every Thoras component loses its
+database connection until the pod is running again. Without
+`metricsCollector.persistence.enabled`, the stored metrics are lost as well.
+`metricsCollector.disruptionProtection` adds pod annotations that stop this. It
+has no effect with an external TimescaleDB.
+
+Cluster Autoscaler is covered by default. The chart sets
+`cluster-autoscaler.kubernetes.io/safe-to-evict: "false"`, so Cluster Autoscaler
+doesn't scale down the pod's node. Node group upgrades and `kubectl drain`
+still move the pod.
+
+Karpenter is opt-in. To turn it on, set:
+
+```yaml
+metricsCollector:
+  disruptionProtection:
+    karpenter: true
+```
+
+This sets `karpenter.sh/do-not-disrupt: "true"`, so Karpenter doesn't
+consolidate the node. It has these trade-offs:
+
+- Drift no longer moves the database, so its node stays on the old AMI until you replace the node by hand. Restarting the pod alone is not enough.
+- Karpenter won't evict the pod when draining its node, so a spot interruption stops the database uncleanly. Use on-demand capacity through `metricsCollector.affinity`.
+- A node past `expireAfter` stays up until the pod goes, and can use up the NodePool's disruption budget. Use a NodePool with `expireAfter: Never`, or set `terminationGracePeriod`, which also lets drift move the database.
+
+Changing either setting restarts the database once. Without persistence, that
+restart loses the stored metrics; see
+[UPGRADE.md](./UPGRADE.md#stored-metrics-are-lost-unless-persistence-is-on).
+`helm upgrade --reuse-values` keeps both settings off for a release installed
+before they existed; use `--reset-then-reuse-values` to apply the defaults. A
+key you set in `podAnnotations` or `metricsCollector.podAnnotations` overrides
+the chart's value for it.
+
 ### Affinity Configuration
 
 Define affinity rules globally or per-component. Components opt into global affinity by default and can add component-specific rules that merge with global settings.
@@ -1036,6 +1073,8 @@ cmctl renew thoras-timescale-tls -n thoras   # or: kubectl delete secret thoras-
 | metricsCollector.persistence.pvcStorageRequestSize              | String  | "3Gi"            | Inform PV backend of minimal volume requirements                                             |
 | metricsCollector.persistence.accessMode                         | String  | "ReadWriteOnce"  | The accessMode applied to the PVC                                                            |
 | metricsCollector.podAnnotations                                 | Object  | {}               | Pod Annotations for Thoras metrics collector                                                 |
+| metricsCollector.disruptionProtection.clusterAutoscaler         | Boolean | true             | Adds `cluster-autoscaler.kubernetes.io/safe-to-evict: "false"` to the bundled database pod. See [Keeping autoscalers from moving the bundled database](#keeping-autoscalers-from-moving-the-bundled-database)|
+| metricsCollector.disruptionProtection.karpenter                 | Boolean | false            | Adds `karpenter.sh/do-not-disrupt: "true"` to the bundled database pod. Read the trade-offs in [Keeping autoscalers from moving the bundled database](#keeping-autoscalers-from-moving-the-bundled-database)|
 | metricsCollector.labels                                         | Object  | {}               | Pod/service labels for Thoras metrics collector                                              |
 | metricsCollector.env                                            | List    | []               | Extra env vars appended to every container in the metrics-collector Deployment               |
 | metricsCollector.timescale.image                                | String  | timescaledb      | Timescale image                                                                              |
