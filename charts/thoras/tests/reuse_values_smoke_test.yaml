@@ -191,3 +191,10 @@ tests:
       prometheusRule.grouping: null
     asserts:
       - notFailedTemplate: {}
+
+  - it: All templates render with grouping on when thorasOperator.grouping is missing from stored values
+    set:
+      featureFlags.enableGrouping: true
+      thorasOperator.grouping: null
+    asserts:
+      - notFailedTemplate: {}

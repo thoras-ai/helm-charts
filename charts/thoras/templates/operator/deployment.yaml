@@ -207,6 +207,15 @@ spec:
           {{- if .Values.featureFlags.enableGrouping }}
           - name: SERVICE_ENABLE_GROUPING
             value: "true"
+          {{- $grouping := .Values.thorasOperator.grouping | default dict }}
+          {{- if hasKey $grouping "maxGroups" }}
+          - name: SERVICE_GROUPING_MAX_GROUPS
+            value: {{ $grouping.maxGroups | int | quote }}
+          {{- end }}
+          {{- if hasKey $grouping "maxCreatesPerMinute" }}
+          - name: SERVICE_GROUPING_MAX_CREATES_PER_MINUTE
+            value: {{ $grouping.maxCreatesPerMinute | int | quote }}
+          {{- end }}
           {{- end }}
           {{- with include "thoras.fipsGoEnv" . }}{{- . | nindent 10 }}{{- end }}
           {{- with include "thoras.globalEnv" . }}{{- . | nindent 10 }}{{- end }}
