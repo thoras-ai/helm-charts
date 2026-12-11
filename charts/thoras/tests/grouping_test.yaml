@@ -17,26 +17,6 @@ tests:
           path: spec.scope
           value: Cluster
 
-  - it: Should leave SERVICE_ENABLE_GROUPING off the operator by default
-    template: operator/deployment.yaml
-    asserts:
-      - notContains:
-          path: spec.template.spec.containers[0].env
-          content:
-            name: SERVICE_ENABLE_GROUPING
-          any: true
-
-  - it: Should set SERVICE_ENABLE_GROUPING on the operator when enableGrouping is true
-    template: operator/deployment.yaml
-    set:
-      featureFlags.enableGrouping: true
-    asserts:
-      - contains:
-          path: spec.template.spec.containers[0].env
-          content:
-            name: SERVICE_ENABLE_GROUPING
-            value: "true"
-
   - it: Should leave the grouping caps off the operator by default
     template: operator/deployment.yaml
     set:

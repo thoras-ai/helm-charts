@@ -110,10 +110,14 @@ featureFlags:
   enableMultiDimensional: false
   # Enable the grouped forecast engine for ASTs with a shared model group.
   enableModelGroups: false
-  # When enabled, the operator evaluates ClusterAIScaleGrouping rules: its
-  # webhook labels matching bare and Job pods with their group, and it creates
-  # one AIScaleTarget per group. Also adds the webhook that validates rules and
-  # grants the operator access to them. Off, rules have no effect.
+  # Turns on CI and run-to-completion workload sizing (preview), passed to the
+  # operator, worker and API server. The operator evaluates
+  # ClusterAIScaleGrouping rules: its webhook labels matching bare and Job pods
+  # with their group, and it creates one AIScaleTarget per group. Also adds the
+  # webhook that validates rules and grants the operator access to them.
+  # Label-based AIScaleTargets over bare and Job pods report the pods' original
+  # requests as spec requests, and the operator raises their memory after OOM
+  # kills. Off, rules have no effect.
   enableGrouping: false
   # Render the pre-5.0 `api-client-secret` and `thoras-timescale-password`
   # Secrets so config-controller can migrate their values into
