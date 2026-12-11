@@ -1,0 +1,1811 @@
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  annotations:
+    controller-gen.kubebuilder.io/version: v0.17.2
+  name: clusteraiscalegroupings.thoras.ai
+spec:
+  group: thoras.ai
+  names:
+    kind: ClusterAIScaleGrouping
+    listKind: ClusterAIScaleGroupingList
+    plural: clusteraiscalegroupings
+    shortNames:
+    - castg
+    singular: clusteraiscalegrouping
+  scope: Cluster
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .spec.weight
+      name: Weight
+      type: integer
+    - jsonPath: .spec.suspend
+      name: Suspended
+      type: boolean
+    - jsonPath: .status.groups
+      name: Groups
+      type: integer
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1
+    schema:
+      openAPIV3Schema:
+        description: |-
+          ClusterAIScaleGrouping is a cluster-scoped rule that groups bare Pods and
+          Job pods by label and annotation values. Each distinct set of key values in
+          a namespace gets one label-based AIScaleTarget built from the template.
+        properties:
+          apiVersion:
+            description: |-
+              APIVersion defines the versioned schema of this representation of an object.
+              Servers should convert recognized schemas to the latest internal value, and
+              may reject unrecognized values.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources
+            type: string
+          kind:
+            description: |-
+              Kind is a string value representing the REST resource this object represents.
+              Servers may infer this from the endpoint the client submits requests to.
+              Cannot be updated.
+              In CamelCase.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds
+            type: string
+          metadata:
+            type: object
+          spec:
+            description: |-
+              ClusterAIScaleGroupingSpec selects pods, derives their group key, and
+              defines the AIScaleTarget each group gets.
+            properties:
+              key:
+                description: |-
+                  Key lists the labels and annotations whose values form the group key.
+                  A pod matches only when every entry is present and yields a non-empty value.
+                items:
+                  description: |-
+                    GroupingKeyEntry names one label or annotation that contributes to the
+                    group key.
+                  properties:
+                    annotation:
+                      description: Annotation is the pod annotation key to read.
+                      maxLength: 317
+                      minLength: 1
+                      type: string
+                    label:
+                      description: Label is the pod label key to read.
+                      maxLength: 317
+                      minLength: 1
+                      type: string
+                    regex:
+                      description: |-
+                        Regex is an RE2 expression the value must match. The key value is
+                        capture group 1, or the whole value when the expression has no group.
+                      maxLength: 1024
+                      type: string
+                  type: object
+                  x-kubernetes-validations:
+                  - message: exactly one of label or annotation must be set
+                    rule: has(self.label) != has(self.annotation)
+                maxItems: 8
+                minItems: 1
+                type: array
+              match:
+                description: |-
+                  Match lists label and annotation filters. A pod matches only when every
+                  entry holds.
+                items:
+                  description: GroupingMatchEntry is a label or annotation filter
+                    on pods.
+                  properties:
+                    annotation:
+                      description: Annotation is the pod annotation key to test.
+                      maxLength: 317
+                      minLength: 1
+                      type: string
+                    label:
+                      description: Label is the pod label key to test.
+                      maxLength: 317
+                      minLength: 1
+                      type: string
+                    regex:
+                      description: |-
+                        Regex is an RE2 expression the value must match. When omitted, the
+                        label or annotation only has to exist.
+                      maxLength: 1024
+                      type: string
+                  type: object
+                  x-kubernetes-validations:
+                  - message: exactly one of label or annotation must be set
+                    rule: has(self.label) != has(self.annotation)
+                maxItems: 16
+                type: array
+              maxGroups:
+                default: 1000
+                description: MaxGroups caps the number of groups this rule creates
+                  across the cluster.
+                format: int32
+                maximum: 10000
+                minimum: 1
+                type: integer
+              namespaces:
+                description: |-
+                  Namespaces restricts the namespaces whose pods this rule groups.
+                  All set filters must pass.
+                properties:
+                  exclude:
+                    description: Exclude lists namespaces the rule never applies to.
+                    items:
+                      type: string
+                    type: array
+                  include:
+                    description: Include lists the only namespaces the rule applies
+                      to.
+                    items:
+                      type: string
+                    type: array
+                  nameRegex:
+                    description: NameRegex is an RE2 expression the namespace name
+                      must match.
+                    maxLength: 1024
+                    type: string
+                  selector:
+                    description: Selector matches namespace labels.
+                    properties:
+                      matchExpressions:
+                        description: matchExpressions is a list of label selector
+                          requirements. The requirements are ANDed.
+                        items:
+                          description: |-
+                            A label selector requirement is a selector that contains values, a key, and an operator that
+                            relates the key and values.
+                          properties:
+                            key:
+                              description: key is the label key that the selector
+                                applies to.
+                              type: string
+                            operator:
+                              description: |-
+                                operator represents a key's relationship to a set of values.
+                                Valid operators are In, NotIn, Exists and DoesNotExist.
+                              type: string
+                            values:
+                              description: |-
+                                values is an array of string values. If the operator is In or NotIn,
+                                the values array must be non-empty. If the operator is Exists or DoesNotExist,
+                                the values array must be empty. This array is replaced during a strategic
+                                merge patch.
+                              items:
+                                type: string
+                              type: array
+                              x-kubernetes-list-type: atomic
+                          required:
+                          - key
+                          - operator
+                          type: object
+                        type: array
+                        x-kubernetes-list-type: atomic
+                      matchLabels:
+                        additionalProperties:
+                          type: string
+                        description: |-
+                          matchLabels is a map of {key,value} pairs. A single {key,value} in the matchLabels
+                          map is equivalent to an element of matchExpressions, whose key field is "key", the
+                          operator is "In", and the values array contains only "value". The requirements are ANDed.
+                        type: object
+                    type: object
+                    x-kubernetes-map-type: atomic
+                type: object
+                x-kubernetes-validations:
+                - message: include and exclude are mutually exclusive
+                  rule: '!has(self.include) || self.include.size() == 0 || !has(self.exclude)
+                    || self.exclude.size() == 0'
+              podOwners:
+                default:
+                - None
+                - Job
+                description: |-
+                  PodOwners lists the controller kinds whose pods this rule groups.
+                  None is a pod with no controller. Job includes Jobs created by CronJobs.
+                items:
+                  description: GroupingPodOwner is a controller kind whose pods a
+                    grouping rule accepts.
+                  enum:
+                  - None
+                  - Job
+                  type: string
+                maxItems: 2
+                minItems: 1
+                type: array
+                x-kubernetes-list-type: set
+              retention:
+                default: 720h
+                description: |-
+                  Retention is how long a group's AIScaleTarget is kept after its last pod
+                  is seen.
+                type: string
+                x-kubernetes-validations:
+                - message: retention must be between 10m and 2160h, written in hours,
+                    minutes or seconds, e.g. 720h
+                  rule: self.matches('^([0-9]+([.][0-9]+)?(h|m|s))+$') && duration(self)
+                    >= duration('10m') && duration(self) <= duration('2160h')
+              suspend:
+                default: false
+                description: |-
+                  Suspend stops the rule without deleting its AIScaleTargets. While it is
+                  true, the webhook neither labels nor sizes pods the rule wins, and the
+                  controller neither creates, updates nor deletes the rule's
+                  AIScaleTargets.
+                type: boolean
+              template:
+                description: Template defines the spec of each group's AIScaleTarget.
+                properties:
+                  annotations:
+                    additionalProperties:
+                      type: string
+                    description: Annotations to propagate onto created AIScaleTargets.
+                    type: object
+                  horizontal:
+                    description: Horizontal exists so CEL can reject it with a clear
+                      message.
+                    properties:
+                      additional_metrics:
+                        description: Metrics to scale off of in addition to the metrics
+                          defined in HPA
+                        items:
+                          description: |-
+                            MetricSpec specifies how to scale based on a single metric
+                            (only `type` and one other matching field should be set at once).
+                          properties:
+                            containerResource:
+                              description: |-
+                                containerResource refers to a resource metric (such as those specified in
+                                requests and limits) known to Kubernetes describing a single container in
+                                each pod of the current scale target (e.g. CPU or memory). Such metrics are
+                                built in to Kubernetes, and have special scaling options on top of those
+                                available to normal per-pod metrics using the "pods" source.
+                              properties:
+                                container:
+                                  description: container is the name of the container
+                                    in the pods of the scaling target
+                                  type: string
+                                name:
+                                  description: name is the name of the resource in
+                                    question.
+                                  type: string
+                                target:
+                                  description: target specifies the target value for
+                                    the given metric
+                                  properties:
+                                    averageUtilization:
+                                      description: |-
+                                        averageUtilization is the target value of the average of the
+                                        resource metric across all relevant pods, represented as a percentage of
+                                        the requested value of the resource for the pods.
+                                        Currently only valid for Resource metric source type
+                                      format: int32
+                                      type: integer
+                                    averageValue:
+                                      anyOf:
+                                      - type: integer
+                                      - type: string
+                                      description: |-
+                                        averageValue is the target value of the average of the
+                                        metric across all relevant pods (as a quantity)
+                                      pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
+                                      x-kubernetes-int-or-string: true
+                                    type:
+                                      description: type represents whether the metric
+                                        type is Utilization, Value, or AverageValue
+                                      type: string
+                                    value:
+                                      anyOf:
+                                      - type: integer
+                                      - type: string
+                                      description: value is the target value of the
+                                        metric (as a quantity).
+                                      pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
+                                      x-kubernetes-int-or-string: true
+                                  required:
+                                  - type
+                                  type: object
+                              required:
+                              - container
+                              - name
+                              - target
+                              type: object
+                            external:
+                              description: |-
+                                external refers to a global metric that is not associated
+                                with any Kubernetes object. It allows autoscaling based on information
+                                coming from components running outside of cluster
+                                (for example length of queue in cloud messaging service, or
+                                QPS from loadbalancer running outside of cluster).
+                              properties:
+                                metric:
+                                  description: metric identifies the target metric
+                                    by name and selector
+                                  properties:
+                                    name:
+                                      description: name is the name of the given metric
+                                      type: string
+                                    selector:
+                                      description: |-
+                                        selector is the string-encoded form of a standard kubernetes label selector for the given metric
+                                        When set, it is passed as an additional parameter to the metrics server for more specific metrics scoping.
+                                        When unset, just the metricName will be used to gather metrics.
+                                      properties:
+                                        matchExpressions:
+                                          description: matchExpressions is a list
+                                            of label selector requirements. The requirements
+                                            are ANDed.
+                                          items:
+                                            description: |-
+                                              A label selector requirement is a selector that contains values, a key, and an operator that
+                                              relates the key and values.
+                                            properties:
+                                              key:
+                                                description: key is the label key
+                                                  that the selector applies to.
+                                                type: string
+                                              operator:
+                                                description: |-
+                                                  operator represents a key's relationship to a set of values.
+                                                  Valid operators are In, NotIn, Exists and DoesNotExist.
+                                                type: string
+                                              values:
+                                                description: |-
+                                                  values is an array of string values. If the operator is In or NotIn,
+                                                  the values array must be non-empty. If the operator is Exists or DoesNotExist,
+                                                  the values array must be empty. This array is replaced during a strategic
+                                                  merge patch.
+                                                items:
+                                                  type: string
+                                                type: array
+                                                x-kubernetes-list-type: atomic
+                                            required:
+                                            - key
+                                            - operator
+                                            type: object
+                                          type: array
+                                          x-kubernetes-list-type: atomic
+                                        matchLabels:
+                                          additionalProperties:
+                                            type: string
+                                          description: |-
+                                            matchLabels is a map of {key,value} pairs. A single {key,value} in the matchLabels
+                                            map is equivalent to an element of matchExpressions, whose key field is "key", the
+                                            operator is "In", and the values array contains only "value". The requirements are ANDed.
+                                          type: object
+                                      type: object
+                                      x-kubernetes-map-type: atomic
+                                  required:
+                                  - name
+                                  type: object
+                                target:
+                                  description: target specifies the target value for
+                                    the given metric
+                                  properties:
+                                    averageUtilization:
+                                      description: |-
+                                        averageUtilization is the target value of the average of the
+                                        resource metric across all relevant pods, represented as a percentage of
+                                        the requested value of the resource for the pods.
+                                        Currently only valid for Resource metric source type
+                                      format: int32
+                                      type: integer
+                                    averageValue:
+                                      anyOf:
+                                      - type: integer
+                                      - type: string
+                                      description: |-
+                                        averageValue is the target value of the average of the
+                                        metric across all relevant pods (as a quantity)
+                                      pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
+                                      x-kubernetes-int-or-string: true
+                                    type:
+                                      description: type represents whether the metric
+                                        type is Utilization, Value, or AverageValue
+                                      type: string
+                                    value:
+                                      anyOf:
+                                      - type: integer
+                                      - type: string
+                                      description: value is the target value of the
+                                        metric (as a quantity).
+                                      pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
+                                      x-kubernetes-int-or-string: true
+                                  required:
+                                  - type
+                                  type: object
+                              required:
+                              - metric
+                              - target
+                              type: object
+                            object:
+                              description: |-
+                                object refers to a metric describing a single kubernetes object
+                                (for example, hits-per-second on an Ingress object).
+                              properties:
+                                describedObject:
+                                  description: describedObject specifies the descriptions
+                                    of a object,such as kind,name apiVersion
+                                  properties:
+                                    apiVersion:
+                                      description: apiVersion is the API version of
+                                        the referent
+                                      type: string
+                                    kind:
+                                      description: 'kind is the kind of the referent;
+                                        More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds'
+                                      type: string
+                                    name:
+                                      description: 'name is the name of the referent;
+                                        More info: https://kubernetes.io/docs/concepts/overview/working-with-objects/names/#names'
+                                      type: string
+                                  required:
+                                  - kind
+                                  - name
+                                  type: object
+                                metric:
+                                  description: metric identifies the target metric
+                                    by name and selector
+                                  properties:
+                                    name:
+                                      description: name is the name of the given metric
+                                      type: string
+                                    selector:
+                                      description: |-
+                                        selector is the string-encoded form of a standard kubernetes label selector for the given metric
+                                        When set, it is passed as an additional parameter to the metrics server for more specific metrics scoping.
+                                        When unset, just the metricName will be used to gather metrics.
+                                      properties:
+                                        matchExpressions:
+                                          description: matchExpressions is a list
+                                            of label selector requirements. The requirements
+                                            are ANDed.
+                                          items:
+                                            description: |-
+                                              A label selector requirement is a selector that contains values, a key, and an operator that
+                                              relates the key and values.
+                                            properties:
+                                              key:
+                                                description: key is the label key
+                                                  that the selector applies to.
+                                                type: string
+                                              operator:
+                                                description: |-
+                                                  operator represents a key's relationship to a set of values.
+                                                  Valid operators are In, NotIn, Exists and DoesNotExist.
+                                                type: string
+                                              values:
+                                                description: |-
+                                                  values is an array of string values. If the operator is In or NotIn,
+                                                  the values array must be non-empty. If the operator is Exists or DoesNotExist,
+                                                  the values array must be empty. This array is replaced during a strategic
+                                                  merge patch.
+                                                items:
+                                                  type: string
+                                                type: array
+                                                x-kubernetes-list-type: atomic
+                                            required:
+                                            - key
+                                            - operator
+                                            type: object
+                                          type: array
+                                          x-kubernetes-list-type: atomic
+                                        matchLabels:
+                                          additionalProperties:
+                                            type: string
+                                          description: |-
+                                            matchLabels is a map of {key,value} pairs. A single {key,value} in the matchLabels
+                                            map is equivalent to an element of matchExpressions, whose key field is "key", the
+                                            operator is "In", and the values array contains only "value". The requirements are ANDed.
+                                          type: object
+                                      type: object
+                                      x-kubernetes-map-type: atomic
+                                  required:
+                                  - name
+                                  type: object
+                                target:
+                                  description: target specifies the target value for
+                                    the given metric
+                                  properties:
+                                    averageUtilization:
+                                      description: |-
+                                        averageUtilization is the target value of the average of the
+                                        resource metric across all relevant pods, represented as a percentage of
+                                        the requested value of the resource for the pods.
+                                        Currently only valid for Resource metric source type
+                                      format: int32
+                                      type: integer
+                                    averageValue:
+                                      anyOf:
+                                      - type: integer
+                                      - type: string
+                                      description: |-
+                                        averageValue is the target value of the average of the
+                                        metric across all relevant pods (as a quantity)
+                                      pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
+                                      x-kubernetes-int-or-string: true
+                                    type:
+                                      description: type represents whether the metric
+                                        type is Utilization, Value, or AverageValue
+                                      type: string
+                                    value:
+                                      anyOf:
+                                      - type: integer
+                                      - type: string
+                                      description: value is the target value of the
+                                        metric (as a quantity).
+                                      pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
+                                      x-kubernetes-int-or-string: true
+                                  required:
+                                  - type
+                                  type: object
+                              required:
+                              - describedObject
+                              - metric
+                              - target
+                              type: object
+                            pods:
+                              description: |-
+                                pods refers to a metric describing each pod in the current scale target
+                                (for example, transactions-processed-per-second).  The values will be
+                                averaged together before being compared to the target value.
+                              properties:
+                                metric:
+                                  description: metric identifies the target metric
+                                    by name and selector
+                                  properties:
+                                    name:
+                                      description: name is the name of the given metric
+                                      type: string
+                                    selector:
+                                      description: |-
+                                        selector is the string-encoded form of a standard kubernetes label selector for the given metric
+                                        When set, it is passed as an additional parameter to the metrics server for more specific metrics scoping.
+                                        When unset, just the metricName will be used to gather metrics.
+                                      properties:
+                                        matchExpressions:
+                                          description: matchExpressions is a list
+                                            of label selector requirements. The requirements
+                                            are ANDed.
+                                          items:
+                                            description: |-
+                                              A label selector requirement is a selector that contains values, a key, and an operator that
+                                              relates the key and values.
+                                            properties:
+                                              key:
+                                                description: key is the label key
+                                                  that the selector applies to.
+                                                type: string
+                                              operator:
+                                                description: |-
+                                                  operator represents a key's relationship to a set of values.
+                                                  Valid operators are In, NotIn, Exists and DoesNotExist.
+                                                type: string
+                                              values:
+                                                description: |-
+                                                  values is an array of string values. If the operator is In or NotIn,
+                                                  the values array must be non-empty. If the operator is Exists or DoesNotExist,
+                                                  the values array must be empty. This array is replaced during a strategic
+                                                  merge patch.
+                                                items:
+                                                  type: string
+                                                type: array
+                                                x-kubernetes-list-type: atomic
+                                            required:
+                                            - key
+                                            - operator
+                                            type: object
+                                          type: array
+                                          x-kubernetes-list-type: atomic
+                                        matchLabels:
+                                          additionalProperties:
+                                            type: string
+                                          description: |-
+                                            matchLabels is a map of {key,value} pairs. A single {key,value} in the matchLabels
+                                            map is equivalent to an element of matchExpressions, whose key field is "key", the
+                                            operator is "In", and the values array contains only "value". The requirements are ANDed.
+                                          type: object
+                                      type: object
+                                      x-kubernetes-map-type: atomic
+                                  required:
+                                  - name
+                                  type: object
+                                target:
+                                  description: target specifies the target value for
+                                    the given metric
+                                  properties:
+                                    averageUtilization:
+                                      description: |-
+                                        averageUtilization is the target value of the average of the
+                                        resource metric across all relevant pods, represented as a percentage of
+                                        the requested value of the resource for the pods.
+                                        Currently only valid for Resource metric source type
+                                      format: int32
+                                      type: integer
+                                    averageValue:
+                                      anyOf:
+                                      - type: integer
+                                      - type: string
+                                      description: |-
+                                        averageValue is the target value of the average of the
+                                        metric across all relevant pods (as a quantity)
+                                      pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
+                                      x-kubernetes-int-or-string: true
+                                    type:
+                                      description: type represents whether the metric
+                                        type is Utilization, Value, or AverageValue
+                                      type: string
+                                    value:
+                                      anyOf:
+                                      - type: integer
+                                      - type: string
+                                      description: value is the target value of the
+                                        metric (as a quantity).
+                                      pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
+                                      x-kubernetes-int-or-string: true
+                                  required:
+                                  - type
+                                  type: object
+                              required:
+                              - metric
+                              - target
+                              type: object
+                            resource:
+                              description: |-
+                                resource refers to a resource metric (such as those specified in
+                                requests and limits) known to Kubernetes describing each pod in the
+                                current scale target (e.g. CPU or memory). Such metrics are built in to
+                                Kubernetes, and have special scaling options on top of those available
+                                to normal per-pod metrics using the "pods" source.
+                              properties:
+                                name:
+                                  description: name is the name of the resource in
+                                    question.
+                                  type: string
+                                target:
+                                  description: target specifies the target value for
+                                    the given metric
+                                  properties:
+                                    averageUtilization:
+                                      description: |-
+                                        averageUtilization is the target value of the average of the
+                                        resource metric across all relevant pods, represented as a percentage of
+                                        the requested value of the resource for the pods.
+                                        Currently only valid for Resource metric source type
+                                      format: int32
+                                      type: integer
+                                    averageValue:
+                                      anyOf:
+                                      - type: integer
+                                      - type: string
+                                      description: |-
+                                        averageValue is the target value of the average of the
+                                        metric across all relevant pods (as a quantity)
+                                      pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
+                                      x-kubernetes-int-or-string: true
+                                    type:
+                                      description: type represents whether the metric
+                                        type is Utilization, Value, or AverageValue
+                                      type: string
+                                    value:
+                                      anyOf:
+                                      - type: integer
+                                      - type: string
+                                      description: value is the target value of the
+                                        metric (as a quantity).
+                                      pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
+                                      x-kubernetes-int-or-string: true
+                                  required:
+                                  - type
+                                  type: object
+                              required:
+                              - name
+                              - target
+                              type: object
+                            type:
+                              description: |-
+                                type is the type of metric source.  It should be one of "ContainerResource", "External",
+                                "Object", "Pods" or "Resource", each mapping to a matching field in the object.
+                              type: string
+                          required:
+                          - type
+                          type: object
+                        type: array
+                      allowedReplicas:
+                        description: |-
+                          AllowedReplicas restricts autonomous horizontal scaling to a specific set of
+                          replica counts — useful for sharded or partitioned workloads where only certain
+                          counts divide evenly across pods. Thoras rounds the desired replica count up to
+                          the smallest allowed value that meets or exceeds it, and never scales beyond the
+                          largest value in the set. Values must fall within minReplicas and maxReplicas when
+                          those are set, and cannot be combined with multipleOf.
+                        items:
+                          format: int32
+                          minimum: 1
+                          type: integer
+                        maxItems: 64
+                        minItems: 1
+                        type: array
+                        x-kubernetes-list-type: set
+                      exclude_metrics:
+                        description: Metrics from HPA for thoras to ignore
+                        items:
+                          properties:
+                            name:
+                              type: string
+                            type:
+                              type: string
+                          required:
+                          - name
+                          - type
+                          type: object
+                        type: array
+                      maxReplicas:
+                        description: |-
+                          maxReplicas is the upper limit for the number of replicas to which the Thoras
+                          can scale up.
+                          If not set, Thoras will use the MaxReplicas value from the target's HPA if available.
+                        format: int32
+                        minimum: 0
+                        type: integer
+                      minReplicas:
+                        description: |-
+                          minReplicas is the lower limit for the number of replicas to which the Thoras
+                          can scale down.
+                          If not set, Thoras will use the MinReplicas value from the target's HPA if available.
+                        format: int32
+                        minimum: 0
+                        type: integer
+                      mode:
+                        enum:
+                        - autonomous
+                        - auto
+                        - recommendation
+                        - recommend
+                        - rec
+                        - observe
+                        - observation
+                        type: string
+                      model:
+                        description: |-
+                          Defines the forecasting and scaling behavior for an AIScaleTarget, including
+                          how often forecasts are generated, how far ahead to predict, and how
+                          aggressively to scale.
+                        properties:
+                          forecast_blocks:
+                            default: 15m0s
+                            description: |-
+                              Time duration for how far into the future Thoras should forecast into.
+                              Must be a positive number of whole minutes, written in minutes or hours
+                              (e.g. 15m, 1.5h, 4h); seconds are rejected.
+                            type: string
+                            x-kubernetes-int-or-string: true
+                          forecast_buffer_percentage:
+                            default: 0%
+                            description: Percentage, represented as a int between
+                              1 and 100, that Thoras will apply on top of predictions
+                              for safety.
+                            type: string
+                            x-kubernetes-int-or-string: true
+                          forecast_cron:
+                            type: string
+                          forecast_interval:
+                            description: |-
+                              Time duration for the how frequently Thoras forecasts. This provides
+                              control for how often scaling decisions are made. Mutually exclusive with
+                              forecastCron.
+                            type: string
+                            x-kubernetes-int-or-string: true
+                          group:
+                            description: |-
+                              Shared group identifier. ASTs with the same group share pooled
+                              metric context and suggestions. Typically set via a
+                              ClusterAIScaleTemplate to group identical workloads across
+                              ephemeral namespaces.
+                            type: string
+                          metrics:
+                            additionalProperties:
+                              description: |-
+                                Only the "forbidden" direction is enforced here — percentile_value set without mode: percentile.
+                                The "required" direction (mode: percentile without percentile_value) is intentionally omitted
+                                because CEL cannot see the parent spec; a metric may inherit percentile_value from spec.model.
+                                That check is handled by the admission webhook, which has full context.
+                              properties:
+                                forecast_buffer_percentage:
+                                  description: Buffer percentage for this metric.
+                                    Overrides global forecast_buffer_percentage.
+                                  type: string
+                                  x-kubernetes-int-or-string: true
+                                history_window:
+                                  description: |-
+                                    HistoryWindow limits the history the forecast reads for this metric to
+                                    the most recent window, e.g. 48h. Unset reads all retained history
+                                    (14 days). Must be positive and at most 336h.
+                                  type: string
+                                  x-kubernetes-validations:
+                                  - message: history_window must be a positive duration
+                                      of at most 336h (14 days)
+                                    rule: duration(self) > duration('0s') && duration(self)
+                                      <= duration('336h')
+                                mode:
+                                  description: Forecast mode for this metric. Overrides
+                                    global model.mode.
+                                  enum:
+                                  - balanced
+                                  - cost_optimized
+                                  - undershoot
+                                  - assurance_optimized
+                                  - overshoot
+                                  - percentile
+                                  type: string
+                                percentile_value:
+                                  description: |-
+                                    Percentile value to use when mode is "percentile". Required when mode is "percentile", must not be set otherwise.
+                                    Valid range: 0–100. Decimals supported via quoted string (e.g. "99.9"). Integer values do not need quotes (e.g. 75).
+                                  type: string
+                                  x-kubernetes-int-or-string: true
+                              type: object
+                              x-kubernetes-validations:
+                              - message: percentile_value can only be set when mode
+                                  is percentile
+                                rule: '!has(self.mode) || self.mode == ''percentile''
+                                  || !has(self.percentile_value)'
+                            description: Per-metric forecast configuration. Overrides
+                              global mode and forecast_buffer_percentage for specific
+                              metrics.
+                            type: object
+                          min_lookback_to_scale:
+                            description: Minimum lookback window before autonomous
+                              scaling is enabled. Autonomous scaling will only occur
+                              if historical data spans at least this duration.
+                            type: string
+                            x-kubernetes-int-or-string: true
+                          mode:
+                            description: While Thoras models always bias for reliability,
+                              you have the option to set a "mode" for the model to
+                              inform the level of aggression in scaling.
+                            enum:
+                            - balanced
+                            - cost_optimized
+                            - undershoot
+                            - assurance_optimized
+                            - overshoot
+                            - percentile
+                            type: string
+                          percentile_min_samples:
+                            description: |-
+                              Minimum number of usage samples before percentile modes (overshoot,
+                              percentile) size from this AST's history. When set, the percentile is
+                              computed once a metric has this many samples, instead of after the
+                              model-training threshold (about 180 samples) with a recent-peak value
+                              before it. A container is sized only when every one of its
+                              percentile-mode metrics has reached it; until then it has no
+                              recommendation and stays unchanged. Unset keeps the model-training
+                              threshold. Trained modes ignore it.
+                            format: int32
+                            minimum: 2
+                            type: integer
+                          percentile_value:
+                            description: |-
+                              Percentile value to use when mode is "percentile". Required when mode is "percentile", must not be set otherwise.
+                              Valid range: 0–100. Decimals supported via quoted string (e.g. "99.9"). Integer values do not need quotes (e.g. 75).
+                            type: string
+                            x-kubernetes-int-or-string: true
+                        type: object
+                        x-kubernetes-validations:
+                        - message: forecastCron and forecastInterval are mutually
+                            exclusive
+                          rule: '!has(self.forecast_cron) || self.forecast_cron ==
+                            '''' || !has(self.forecast_interval) || self.forecast_interval
+                            == '''''
+                        - message: forecastInterval must be less than or equal to
+                            forecastBlocks
+                          rule: '!has(self.forecast_interval) || !has(self.forecast_blocks)
+                            || duration(self.forecast_interval) <= duration(self.forecast_blocks)'
+                        - message: forecastBlocks must be a positive number of whole
+                            minutes, written in minutes or hours, e.g. 15m, 1.5h or
+                            4h
+                          rule: '!has(self.forecast_blocks) || (string(self.forecast_blocks).matches(''^([0-9]+([.][0-9]+)?h)?([0-9]+([.][0-9]+)?m)?(0s)?$'')
+                            && string(self.forecast_blocks).matches(''[hm]'') && duration(string(self.forecast_blocks))
+                            > duration(''0s'') && duration(string(self.forecast_blocks)).getSeconds()
+                            % 60 == 0)'
+                        - message: percentile_value is required when mode is percentile
+                          rule: '!has(self.mode) || self.mode != ''percentile'' ||
+                            has(self.percentile_value)'
+                        - message: percentile_value can only be set when mode is percentile
+                          rule: '!has(self.percentile_value) || (has(self.mode) &&
+                            self.mode == ''percentile'')'
+                      multipleOf:
+                        description: |-
+                          MultipleOf constrains autonomous replica scaling to multiples of this value.
+                          When set, any desired replica count is rounded up to the nearest multiple:
+                          ceil(n / multipleOf) * multipleOf. The result is always an exact multiple —
+                          if maxReplicas is not itself a multiple, the practical scaling ceiling is the
+                          largest multiple <= maxReplicas (e.g. max=10, multipleOf=4 caps at 8, not 10).
+                        format: int32
+                        minimum: 1
+                        type: integer
+                      scaling_behavior:
+                        description: Rules for how large a proposed scale event must
+                          be before triggering
+                        properties:
+                          scale_down:
+                            properties:
+                              absolute:
+                                additionalProperties:
+                                  anyOf:
+                                  - type: integer
+                                  - type: string
+                                  pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
+                                  x-kubernetes-int-or-string: true
+                                description: |-
+                                  Absolute specifies fixed resource amounts as thresholds. Used when Type is "absolute".
+                                  For vertical scaling: Use "memory" and "cpu" resource names.
+                                    Example: {"memory": "50Mi", "cpu": "100m"} means the resource change must exceed
+                                    these absolute values to trigger scaling, regardless of current usage percentage.
+                                  For horizontal scaling: Use "pods" resource name to specify replica count thresholds.
+                                    Example: {"pods": "5"} means the replica count change must be at least 5 to trigger scaling.
+                                type: object
+                              percent:
+                                description: |-
+                                  Percent specifies a percentage threshold (0-100). Used when Type is "percent".
+                                  For example, 20 means the resource change must exceed 20% of current usage to trigger scaling.
+                                format: int32
+                                minimum: 0
+                                type: integer
+                              type:
+                                enum:
+                                - percent
+                                - absolute
+                                type: string
+                            required:
+                            - type
+                            type: object
+                            x-kubernetes-validations:
+                            - message: percent must be set when type is percent
+                              rule: 'self.type == ''percent'' ? has(self.percent)
+                                : true'
+                            - message: absolute must be set when type is absolute
+                              rule: 'self.type == ''absolute'' ? has(self.absolute)
+                                : true'
+                          scale_up:
+                            properties:
+                              absolute:
+                                additionalProperties:
+                                  anyOf:
+                                  - type: integer
+                                  - type: string
+                                  pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
+                                  x-kubernetes-int-or-string: true
+                                description: |-
+                                  Absolute specifies fixed resource amounts as thresholds. Used when Type is "absolute".
+                                  For vertical scaling: Use "memory" and "cpu" resource names.
+                                    Example: {"memory": "50Mi", "cpu": "100m"} means the resource change must exceed
+                                    these absolute values to trigger scaling, regardless of current usage percentage.
+                                  For horizontal scaling: Use "pods" resource name to specify replica count thresholds.
+                                    Example: {"pods": "5"} means the replica count change must be at least 5 to trigger scaling.
+                                type: object
+                              percent:
+                                description: |-
+                                  Percent specifies a percentage threshold (0-100). Used when Type is "percent".
+                                  For example, 20 means the resource change must exceed 20% of current usage to trigger scaling.
+                                format: int32
+                                minimum: 0
+                                type: integer
+                              type:
+                                enum:
+                                - percent
+                                - absolute
+                                type: string
+                            required:
+                            - type
+                            type: object
+                            x-kubernetes-validations:
+                            - message: percent must be set when type is percent
+                              rule: 'self.type == ''percent'' ? has(self.percent)
+                                : true'
+                            - message: absolute must be set when type is absolute
+                              rule: 'self.type == ''absolute'' ? has(self.absolute)
+                                : true'
+                        type: object
+                    required:
+                    - mode
+                    type: object
+                    x-kubernetes-validations:
+                    - message: minReplicas must not be greater than maxReplicas
+                      rule: '!has(self.minReplicas) || !has(self.maxReplicas) || self.minReplicas
+                        <= self.maxReplicas'
+                    - message: multipleOf must not be greater than maxReplicas
+                      rule: '!has(self.multipleOf) || !has(self.maxReplicas) || self.multipleOf
+                        <= self.maxReplicas'
+                    - message: allowedReplicas values must be within minReplicas and
+                        maxReplicas
+                      rule: '!has(self.allowedReplicas) || self.allowedReplicas.all(r,
+                        (!has(self.minReplicas) || r >= self.minReplicas) && (!has(self.maxReplicas)
+                        || r <= self.maxReplicas))'
+                    - message: allowedReplicas and multipleOf are mutually exclusive
+                      rule: '!has(self.allowedReplicas) || self.allowedReplicas.size()
+                        == 0 || !has(self.multipleOf)'
+                  model:
+                    description: |-
+                      Defines the forecasting and scaling behavior for an AIScaleTarget, including
+                      how often forecasts are generated, how far ahead to predict, and how
+                      aggressively to scale.
+                    properties:
+                      forecast_blocks:
+                        default: 15m0s
+                        description: |-
+                          Time duration for how far into the future Thoras should forecast into.
+                          Must be a positive number of whole minutes, written in minutes or hours
+                          (e.g. 15m, 1.5h, 4h); seconds are rejected.
+                        type: string
+                        x-kubernetes-int-or-string: true
+                      forecast_buffer_percentage:
+                        default: 0%
+                        description: Percentage, represented as a int between 1 and
+                          100, that Thoras will apply on top of predictions for safety.
+                        type: string
+                        x-kubernetes-int-or-string: true
+                      forecast_cron:
+                        type: string
+                      forecast_interval:
+                        description: |-
+                          Time duration for the how frequently Thoras forecasts. This provides
+                          control for how often scaling decisions are made. Mutually exclusive with
+                          forecastCron.
+                        type: string
+                        x-kubernetes-int-or-string: true
+                      group:
+                        description: |-
+                          Shared group identifier. ASTs with the same group share pooled
+                          metric context and suggestions. Typically set via a
+                          ClusterAIScaleTemplate to group identical workloads across
+                          ephemeral namespaces.
+                        type: string
+                      metrics:
+                        additionalProperties:
+                          description: |-
+                            Only the "forbidden" direction is enforced here — percentile_value set without mode: percentile.
+                            The "required" direction (mode: percentile without percentile_value) is intentionally omitted
+                            because CEL cannot see the parent spec; a metric may inherit percentile_value from spec.model.
+                            That check is handled by the admission webhook, which has full context.
+                          properties:
+                            forecast_buffer_percentage:
+                              description: Buffer percentage for this metric. Overrides
+                                global forecast_buffer_percentage.
+                              type: string
+                              x-kubernetes-int-or-string: true
+                            history_window:
+                              description: |-
+                                HistoryWindow limits the history the forecast reads for this metric to
+                                the most recent window, e.g. 48h. Unset reads all retained history
+                                (14 days). Must be positive and at most 336h.
+                              type: string
+                              x-kubernetes-validations:
+                              - message: history_window must be a positive duration
+                                  of at most 336h (14 days)
+                                rule: duration(self) > duration('0s') && duration(self)
+                                  <= duration('336h')
+                            mode:
+                              description: Forecast mode for this metric. Overrides
+                                global model.mode.
+                              enum:
+                              - balanced
+                              - cost_optimized
+                              - undershoot
+                              - assurance_optimized
+                              - overshoot
+                              - percentile
+                              type: string
+                            percentile_value:
+                              description: |-
+                                Percentile value to use when mode is "percentile". Required when mode is "percentile", must not be set otherwise.
+                                Valid range: 0–100. Decimals supported via quoted string (e.g. "99.9"). Integer values do not need quotes (e.g. 75).
+                              type: string
+                              x-kubernetes-int-or-string: true
+                          type: object
+                          x-kubernetes-validations:
+                          - message: percentile_value can only be set when mode is
+                              percentile
+                            rule: '!has(self.mode) || self.mode == ''percentile''
+                              || !has(self.percentile_value)'
+                        description: Per-metric forecast configuration. Overrides
+                          global mode and forecast_buffer_percentage for specific
+                          metrics.
+                        type: object
+                      min_lookback_to_scale:
+                        description: Minimum lookback window before autonomous scaling
+                          is enabled. Autonomous scaling will only occur if historical
+                          data spans at least this duration.
+                        type: string
+                        x-kubernetes-int-or-string: true
+                      mode:
+                        description: While Thoras models always bias for reliability,
+                          you have the option to set a "mode" for the model to inform
+                          the level of aggression in scaling.
+                        enum:
+                        - balanced
+                        - cost_optimized
+                        - undershoot
+                        - assurance_optimized
+                        - overshoot
+                        - percentile
+                        type: string
+                      percentile_min_samples:
+                        description: |-
+                          Minimum number of usage samples before percentile modes (overshoot,
+                          percentile) size from this AST's history. When set, the percentile is
+                          computed once a metric has this many samples, instead of after the
+                          model-training threshold (about 180 samples) with a recent-peak value
+                          before it. A container is sized only when every one of its
+                          percentile-mode metrics has reached it; until then it has no
+                          recommendation and stays unchanged. Unset keeps the model-training
+                          threshold. Trained modes ignore it.
+                        format: int32
+                        minimum: 2
+                        type: integer
+                      percentile_value:
+                        description: |-
+                          Percentile value to use when mode is "percentile". Required when mode is "percentile", must not be set otherwise.
+                          Valid range: 0–100. Decimals supported via quoted string (e.g. "99.9"). Integer values do not need quotes (e.g. 75).
+                        type: string
+                        x-kubernetes-int-or-string: true
+                    type: object
+                    x-kubernetes-validations:
+                    - message: forecastCron and forecastInterval are mutually exclusive
+                      rule: '!has(self.forecast_cron) || self.forecast_cron == ''''
+                        || !has(self.forecast_interval) || self.forecast_interval
+                        == '''''
+                    - message: forecastInterval must be less than or equal to forecastBlocks
+                      rule: '!has(self.forecast_interval) || !has(self.forecast_blocks)
+                        || duration(self.forecast_interval) <= duration(self.forecast_blocks)'
+                    - message: forecastBlocks must be a positive number of whole minutes,
+                        written in minutes or hours, e.g. 15m, 1.5h or 4h
+                      rule: '!has(self.forecast_blocks) || (string(self.forecast_blocks).matches(''^([0-9]+([.][0-9]+)?h)?([0-9]+([.][0-9]+)?m)?(0s)?$'')
+                        && string(self.forecast_blocks).matches(''[hm]'') && duration(string(self.forecast_blocks))
+                        > duration(''0s'') && duration(string(self.forecast_blocks)).getSeconds()
+                        % 60 == 0)'
+                    - message: percentile_value is required when mode is percentile
+                      rule: '!has(self.mode) || self.mode != ''percentile'' || has(self.percentile_value)'
+                    - message: percentile_value can only be set when mode is percentile
+                      rule: '!has(self.percentile_value) || (has(self.mode) && self.mode
+                        == ''percentile'')'
+                  vertical:
+                    description: |-
+                      GroupingVerticalSpec is a VerticalSpec whose mode defaults to
+                      recommendation and whose update mode must be initial. Grouped pods are bare
+                      pods and Job pods, which Thoras must never evict or resize in place.
+                    properties:
+                      containers:
+                        items:
+                          properties:
+                            cpu:
+                              properties:
+                                limit:
+                                  properties:
+                                    ratio:
+                                      description: |-
+                                        Ratio is either a positive numeric multiplier (e.g. "1.5") or the literal
+                                        "infer", which preserves the deployment template's request:limit ratio as
+                                        requests change.
+                                      pattern: ^(infer|(\+)?([0-9]+(\.[0-9]*)?|\.[0-9]+))$
+                                      type: string
+                                      x-kubernetes-int-or-string: true
+                                  required:
+                                  - ratio
+                                  type: object
+                                lowerbound:
+                                  anyOf:
+                                  - type: integer
+                                  - type: string
+                                  pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
+                                  x-kubernetes-int-or-string: true
+                                upperbound:
+                                  anyOf:
+                                  - type: integer
+                                  - type: string
+                                  pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
+                                  x-kubernetes-int-or-string: true
+                              required:
+                              - lowerbound
+                              type: object
+                            exclude:
+                              description: exclude lists container name patterns to
+                                skip, even when they match name
+                              items:
+                                maxLength: 253
+                                minLength: 1
+                                type: string
+                              maxItems: 32
+                              type: array
+                            jvm_options:
+                              description: |-
+                                JVMOptions configures automatic JVM heap sizing.
+                                The calculation flow is:
+                                 1. Xmx = max(heap_forecast, heap_current) * (1 + XmxBuffer)
+                                 2. Apply XmxBounds clamping to Xmx
+                                 3. Xms = Xmx * XmsRatio
+                                 4. Container Memory = (Xmx + nonheap) * (1 + MemoryBuffer)
+                              properties:
+                                enable_auto_heap_size:
+                                  description: Enable automatic JVM heap size adjustment
+                                    based on memory requests.
+                                  type: boolean
+                                memory_buffer:
+                                  default: 10%
+                                  description: |-
+                                    MemoryBuffer specifies the buffer percentage to add above total JVM memory (heap + non-heap) when setting container memory limits.
+                                    This accounts for non-heap memory regions such as metaspace, thread stacks, and native memory allocations.
+                                    Valid range: 0%-100%. Defaults to 10%.
+                                  type: string
+                                xms_ratio:
+                                  default: 80%
+                                  description: |-
+                                    XmsRatio specifies the ratio of the initial heap size (Xms) relative to the maximum heap size (Xmx).
+                                    This determines how much memory is allocated to the JVM heap at startup.
+                                    Valid range: 0%-100%. Defaults to 80%.
+                                  type: string
+                                xmx_bounds:
+                                  properties:
+                                    limit:
+                                      properties:
+                                        ratio:
+                                          description: |-
+                                            Ratio is either a positive numeric multiplier (e.g. "1.5") or the literal
+                                            "infer", which preserves the deployment template's request:limit ratio as
+                                            requests change.
+                                          pattern: ^(infer|(\+)?([0-9]+(\.[0-9]*)?|\.[0-9]+))$
+                                          type: string
+                                          x-kubernetes-int-or-string: true
+                                      required:
+                                      - ratio
+                                      type: object
+                                    lowerbound:
+                                      anyOf:
+                                      - type: integer
+                                      - type: string
+                                      pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
+                                      x-kubernetes-int-or-string: true
+                                    upperbound:
+                                      anyOf:
+                                      - type: integer
+                                      - type: string
+                                      pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
+                                      x-kubernetes-int-or-string: true
+                                  required:
+                                  - lowerbound
+                                  type: object
+                                xmx_buffer:
+                                  default: 10%
+                                  description: |-
+                                    XmxBuffer specifies the buffer percentage to add above observed heap memory usage when setting Xmx.
+                                    This provides headroom for heap allocation to prevent out-of-memory errors.
+                                    Valid range: 0%-100%. Defaults to 10%.
+                                  type: string
+                              type: object
+                            memory:
+                              properties:
+                                limit:
+                                  properties:
+                                    ratio:
+                                      description: |-
+                                        Ratio is either a positive numeric multiplier (e.g. "1.5") or the literal
+                                        "infer", which preserves the deployment template's request:limit ratio as
+                                        requests change.
+                                      pattern: ^(infer|(\+)?([0-9]+(\.[0-9]*)?|\.[0-9]+))$
+                                      type: string
+                                      x-kubernetes-int-or-string: true
+                                  required:
+                                  - ratio
+                                  type: object
+                                lowerbound:
+                                  anyOf:
+                                  - type: integer
+                                  - type: string
+                                  pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
+                                  x-kubernetes-int-or-string: true
+                                upperbound:
+                                  anyOf:
+                                  - type: integer
+                                  - type: string
+                                  pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
+                                  x-kubernetes-int-or-string: true
+                              required:
+                              - lowerbound
+                              type: object
+                            name:
+                              description: name of container to scale
+                              maxLength: 253
+                              minLength: 1
+                              type: string
+                          required:
+                          - name
+                          type: object
+                          x-kubernetes-validations:
+                          - message: EnableAutoHeapSize can only be true if memory.limit
+                              is set
+                            rule: '!has(self.jvm_options) || !self.jvm_options.enable_auto_heap_size
+                              || (has(self.memory) && has(self.memory.limit))'
+                          - message: at least one of cpu or memory must be specified
+                            rule: has(self.cpu) || has(self.memory)
+                        type: array
+                        x-kubernetes-validations:
+                        - message: at least one container must be specified
+                          rule: self.size() > 0
+                      disruption:
+                        description: |-
+                          Disruption controls how aggressively Thoras applies pod changes (in-place
+                          resize or eviction) when applying vertical recommendations.
+                        properties:
+                          interval:
+                            default: 60s
+                            description: |-
+                              Interval is the minimum duration the operator waits after a batch of
+                              pod changes (resize or evict) before applying the next batch. Defaults to 60s.
+                            type: string
+                          max_disrupted:
+                            anyOf:
+                            - type: integer
+                            - type: string
+                            default: 20%
+                            description: |-
+                              MaxDisrupted is the maximum number of pods that may be
+                              disrupted at once across the workload. A pod is "disrupted" if it is
+                              terminating or its Ready condition is not True. The operator only
+                              applies pod changes (resize or evict) up to the remaining headroom in
+                              each batch, so prior batches that haven't finished rolling reduce the
+                              next batch's size. After issuing a batch, the operator waits Interval
+                              before issuing the next batch. Unlike PodDisruptionBudget.maxUnavailable,
+                              this cap is enforced by the operator itself: pods that are unavailable
+                              for reasons unrelated to Thoras (e.g. failing readiness probes) still
+                              consume the budget.
+
+                              Accepts an absolute integer (e.g. 2) or a percentage of the workload's
+                              desired replicas (e.g. "25%"). Defaults to 20%.
+                            x-kubernetes-int-or-string: true
+                        type: object
+                        x-kubernetes-validations:
+                        - message: max_disrupted must be a positive integer or a percentage
+                            between 1% and 100%
+                          rule: '!has(self.max_disrupted) || (type(self.max_disrupted)
+                            == int ? self.max_disrupted >= 1 : self.max_disrupted.matches(''^([1-9][0-9]?|100)%$''))'
+                        - message: interval must be a positive duration
+                          rule: '!has(self.interval) || duration(self.interval) >
+                            duration(''0s'')'
+                      in_place_resizing:
+                        description: |-
+                          Deprecated: Use UpdatePolicy instead.
+                          When InPlaceResizing is not specified and UpdatePolicy is not specified, the default behavior is UpdatePolicy{UpdateMode: "recreate", RecreateResources: ["memory"]}.
+                        properties:
+                          allow_restart_on_memory_limit_decrease:
+                            type: boolean
+                          enabled:
+                            type: boolean
+                        type: object
+                      mode:
+                        allOf:
+                        - enum:
+                          - autonomous
+                          - auto
+                          - recommendation
+                          - recommend
+                          - rec
+                          - observe
+                          - observation
+                        - enum:
+                          - autonomous
+                          - auto
+                          - recommendation
+                          - recommend
+                          - rec
+                          - observe
+                          - observation
+                        default: recommendation
+                        type: string
+                      model:
+                        description: |-
+                          Defines the forecasting and scaling behavior for an AIScaleTarget, including
+                          how often forecasts are generated, how far ahead to predict, and how
+                          aggressively to scale.
+                        properties:
+                          forecast_blocks:
+                            default: 15m0s
+                            description: |-
+                              Time duration for how far into the future Thoras should forecast into.
+                              Must be a positive number of whole minutes, written in minutes or hours
+                              (e.g. 15m, 1.5h, 4h); seconds are rejected.
+                            type: string
+                            x-kubernetes-int-or-string: true
+                          forecast_buffer_percentage:
+                            default: 0%
+                            description: Percentage, represented as a int between
+                              1 and 100, that Thoras will apply on top of predictions
+                              for safety.
+                            type: string
+                            x-kubernetes-int-or-string: true
+                          forecast_cron:
+                            type: string
+                          forecast_interval:
+                            description: |-
+                              Time duration for the how frequently Thoras forecasts. This provides
+                              control for how often scaling decisions are made. Mutually exclusive with
+                              forecastCron.
+                            type: string
+                            x-kubernetes-int-or-string: true
+                          group:
+                            description: |-
+                              Shared group identifier. ASTs with the same group share pooled
+                              metric context and suggestions. Typically set via a
+                              ClusterAIScaleTemplate to group identical workloads across
+                              ephemeral namespaces.
+                            type: string
+                          metrics:
+                            additionalProperties:
+                              description: |-
+                                Only the "forbidden" direction is enforced here — percentile_value set without mode: percentile.
+                                The "required" direction (mode: percentile without percentile_value) is intentionally omitted
+                                because CEL cannot see the parent spec; a metric may inherit percentile_value from spec.model.
+                                That check is handled by the admission webhook, which has full context.
+                              properties:
+                                forecast_buffer_percentage:
+                                  description: Buffer percentage for this metric.
+                                    Overrides global forecast_buffer_percentage.
+                                  type: string
+                                  x-kubernetes-int-or-string: true
+                                history_window:
+                                  description: |-
+                                    HistoryWindow limits the history the forecast reads for this metric to
+                                    the most recent window, e.g. 48h. Unset reads all retained history
+                                    (14 days). Must be positive and at most 336h.
+                                  type: string
+                                  x-kubernetes-validations:
+                                  - message: history_window must be a positive duration
+                                      of at most 336h (14 days)
+                                    rule: duration(self) > duration('0s') && duration(self)
+                                      <= duration('336h')
+                                mode:
+                                  description: Forecast mode for this metric. Overrides
+                                    global model.mode.
+                                  enum:
+                                  - balanced
+                                  - cost_optimized
+                                  - undershoot
+                                  - assurance_optimized
+                                  - overshoot
+                                  - percentile
+                                  type: string
+                                percentile_value:
+                                  description: |-
+                                    Percentile value to use when mode is "percentile". Required when mode is "percentile", must not be set otherwise.
+                                    Valid range: 0–100. Decimals supported via quoted string (e.g. "99.9"). Integer values do not need quotes (e.g. 75).
+                                  type: string
+                                  x-kubernetes-int-or-string: true
+                              type: object
+                              x-kubernetes-validations:
+                              - message: percentile_value can only be set when mode
+                                  is percentile
+                                rule: '!has(self.mode) || self.mode == ''percentile''
+                                  || !has(self.percentile_value)'
+                            description: Per-metric forecast configuration. Overrides
+                              global mode and forecast_buffer_percentage for specific
+                              metrics.
+                            type: object
+                          min_lookback_to_scale:
+                            description: Minimum lookback window before autonomous
+                              scaling is enabled. Autonomous scaling will only occur
+                              if historical data spans at least this duration.
+                            type: string
+                            x-kubernetes-int-or-string: true
+                          mode:
+                            description: While Thoras models always bias for reliability,
+                              you have the option to set a "mode" for the model to
+                              inform the level of aggression in scaling.
+                            enum:
+                            - balanced
+                            - cost_optimized
+                            - undershoot
+                            - assurance_optimized
+                            - overshoot
+                            - percentile
+                            type: string
+                          percentile_min_samples:
+                            description: |-
+                              Minimum number of usage samples before percentile modes (overshoot,
+                              percentile) size from this AST's history. When set, the percentile is
+                              computed once a metric has this many samples, instead of after the
+                              model-training threshold (about 180 samples) with a recent-peak value
+                              before it. A container is sized only when every one of its
+                              percentile-mode metrics has reached it; until then it has no
+                              recommendation and stays unchanged. Unset keeps the model-training
+                              threshold. Trained modes ignore it.
+                            format: int32
+                            minimum: 2
+                            type: integer
+                          percentile_value:
+                            description: |-
+                              Percentile value to use when mode is "percentile". Required when mode is "percentile", must not be set otherwise.
+                              Valid range: 0–100. Decimals supported via quoted string (e.g. "99.9"). Integer values do not need quotes (e.g. 75).
+                            type: string
+                            x-kubernetes-int-or-string: true
+                        type: object
+                        x-kubernetes-validations:
+                        - message: forecastCron and forecastInterval are mutually
+                            exclusive
+                          rule: '!has(self.forecast_cron) || self.forecast_cron ==
+                            '''' || !has(self.forecast_interval) || self.forecast_interval
+                            == '''''
+                        - message: forecastInterval must be less than or equal to
+                            forecastBlocks
+                          rule: '!has(self.forecast_interval) || !has(self.forecast_blocks)
+                            || duration(self.forecast_interval) <= duration(self.forecast_blocks)'
+                        - message: forecastBlocks must be a positive number of whole
+                            minutes, written in minutes or hours, e.g. 15m, 1.5h or
+                            4h
+                          rule: '!has(self.forecast_blocks) || (string(self.forecast_blocks).matches(''^([0-9]+([.][0-9]+)?h)?([0-9]+([.][0-9]+)?m)?(0s)?$'')
+                            && string(self.forecast_blocks).matches(''[hm]'') && duration(string(self.forecast_blocks))
+                            > duration(''0s'') && duration(string(self.forecast_blocks)).getSeconds()
+                            % 60 == 0)'
+                        - message: percentile_value is required when mode is percentile
+                          rule: '!has(self.mode) || self.mode != ''percentile'' ||
+                            has(self.percentile_value)'
+                        - message: percentile_value can only be set when mode is percentile
+                          rule: '!has(self.percentile_value) || (has(self.mode) &&
+                            self.mode == ''percentile'')'
+                      oom_remediation:
+                        description: |-
+                          OOMRemediation configures operator-driven memory adjustment during active OOM episodes.
+                          When nil or Enabled is false, no automatic adjustment is applied.
+                        properties:
+                          enabled:
+                            description: Enabled activates automatic memory adjustment
+                              when OOM kills are detected.
+                            type: boolean
+                          stabilization_window:
+                            description: |-
+                              StabilizationWindow is the minimum time the workload must run without a new OOM before the
+                              operator allows a forecast to lower memory below the OOM-adjusted value. The floor
+                              resets on each new OOM. When nil, defaults to max(forecast_interval, 1h).
+                            type: string
+                        type: object
+                      safety_buffer:
+                        description: |-
+                          SafetyBuffer multiplies each vertical request recommendation by a fixed
+                          1.1, on top of forecast_buffer_percentage. Defaults to true. Set it to
+                          false to size requests at the forecast plus forecast_buffer_percentage
+                          only.
+                        type: boolean
+                      scaling_behavior:
+                        description: Rules for how large a proposed scale event must
+                          be before triggering
+                        properties:
+                          scale_down:
+                            properties:
+                              absolute:
+                                additionalProperties:
+                                  anyOf:
+                                  - type: integer
+                                  - type: string
+                                  pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
+                                  x-kubernetes-int-or-string: true
+                                description: |-
+                                  Absolute specifies fixed resource amounts as thresholds. Used when Type is "absolute".
+                                  For vertical scaling: Use "memory" and "cpu" resource names.
+                                    Example: {"memory": "50Mi", "cpu": "100m"} means the resource change must exceed
+                                    these absolute values to trigger scaling, regardless of current usage percentage.
+                                  For horizontal scaling: Use "pods" resource name to specify replica count thresholds.
+                                    Example: {"pods": "5"} means the replica count change must be at least 5 to trigger scaling.
+                                type: object
+                              percent:
+                                description: |-
+                                  Percent specifies a percentage threshold (0-100). Used when Type is "percent".
+                                  For example, 20 means the resource change must exceed 20% of current usage to trigger scaling.
+                                format: int32
+                                minimum: 0
+                                type: integer
+                              type:
+                                enum:
+                                - percent
+                                - absolute
+                                type: string
+                            required:
+                            - type
+                            type: object
+                            x-kubernetes-validations:
+                            - message: percent must be set when type is percent
+                              rule: 'self.type == ''percent'' ? has(self.percent)
+                                : true'
+                            - message: absolute must be set when type is absolute
+                              rule: 'self.type == ''absolute'' ? has(self.absolute)
+                                : true'
+                          scale_up:
+                            properties:
+                              absolute:
+                                additionalProperties:
+                                  anyOf:
+                                  - type: integer
+                                  - type: string
+                                  pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
+                                  x-kubernetes-int-or-string: true
+                                description: |-
+                                  Absolute specifies fixed resource amounts as thresholds. Used when Type is "absolute".
+                                  For vertical scaling: Use "memory" and "cpu" resource names.
+                                    Example: {"memory": "50Mi", "cpu": "100m"} means the resource change must exceed
+                                    these absolute values to trigger scaling, regardless of current usage percentage.
+                                  For horizontal scaling: Use "pods" resource name to specify replica count thresholds.
+                                    Example: {"pods": "5"} means the replica count change must be at least 5 to trigger scaling.
+                                type: object
+                              percent:
+                                description: |-
+                                  Percent specifies a percentage threshold (0-100). Used when Type is "percent".
+                                  For example, 20 means the resource change must exceed 20% of current usage to trigger scaling.
+                                format: int32
+                                minimum: 0
+                                type: integer
+                              type:
+                                enum:
+                                - percent
+                                - absolute
+                                type: string
+                            required:
+                            - type
+                            type: object
+                            x-kubernetes-validations:
+                            - message: percent must be set when type is percent
+                              rule: 'self.type == ''percent'' ? has(self.percent)
+                                : true'
+                            - message: absolute must be set when type is absolute
+                              rule: 'self.type == ''absolute'' ? has(self.absolute)
+                                : true'
+                        type: object
+                      update_policy:
+                        description: 'UpdatePolicy defines how pod updates are handled.
+                          If not specified, defaults to UpdatePolicy{UpdateMode: "recreate",
+                          RecreateResources: ["memory"]}.'
+                        properties:
+                          recreate_resources:
+                            default:
+                            - memory
+                            description: |-
+                              RecreateResources lists the resources whose changes may recreate pods.
+                              Used when UpdateMode is "recreate" or "in_place_or_recreate".
+                              Defaults to ["memory"] if not set. An empty list also means ["memory"]; it does not disable recreation.
+                            items:
+                              enum:
+                              - memory
+                              - cpu
+                              type: string
+                            type: array
+                          update_mode:
+                            default: recreate
+                            description: UpdateMode specifies the update strategy.
+                              Defaults to "recreate" if not set.
+                            enum:
+                            - initial
+                            - recreate
+                            - in_place_or_recreate
+                            - in_place
+                            type: string
+                        type: object
+                    required:
+                    - containers
+                    - mode
+                    type: object
+                    x-kubernetes-validations:
+                    - message: group AIScaleTargets apply recommendations only at
+                        admission, so update_policy.update_mode must be initial
+                      rule: has(self.update_policy) && has(self.update_policy.update_mode)
+                        && self.update_policy.update_mode == 'initial'
+                    - message: when in_place_resizing.enabled is true, update_policy.update_mode
+                        must be either 'in_place' or 'in_place_or_recreate'
+                      rule: '!has(self.in_place_resizing) || !has(self.in_place_resizing.enabled)
+                        || !self.in_place_resizing.enabled || !has(self.update_policy)
+                        || self.update_policy.update_mode == ''in_place'' || self.update_policy.update_mode
+                        == ''in_place_or_recreate'''
+                    - message: when in_place_resizing.enabled is false, update_policy.update_mode
+                        cannot be 'in_place' or 'in_place_or_recreate'
+                      rule: '!has(self.in_place_resizing) || self.in_place_resizing.enabled
+                        || !has(self.update_policy) || (self.update_policy.update_mode
+                        != ''in_place'' && self.update_policy.update_mode != ''in_place_or_recreate'')'
+                required:
+                - model
+                type: object
+                x-kubernetes-validations:
+                - message: horizontal scaling is not supported for groupings
+                  rule: '!has(self.horizontal)'
+              weight:
+                default: 0
+                description: |-
+                  Weight orders rules that match the same pod. The highest weight wins,
+                  then the rule name in ascending order.
+                format: int32
+                maximum: 1000
+                minimum: 0
+                type: integer
+            required:
+            - key
+            - template
+            type: object
+          status:
+            description: ClusterAIScaleGroupingStatus is the observed state of a grouping
+              rule.
+            properties:
+              conditions:
+                description: Conditions represent the latest available observations
+                  of the rule's state.
+                items:
+                  description: Condition contains details for one aspect of the current
+                    state of this API Resource.
+                  properties:
+                    lastTransitionTime:
+                      description: |-
+                        lastTransitionTime is the last time the condition transitioned from one status to another.
+                        This should be when the underlying condition changed.  If that is not known, then using the time when the API field changed is acceptable.
+                      format: date-time
+                      type: string
+                    message:
+                      description: |-
+                        message is a human readable message indicating details about the transition.
+                        This may be an empty string.
+                      maxLength: 32768
+                      type: string
+                    observedGeneration:
+                      description: |-
+                        observedGeneration represents the .metadata.generation that the condition was set based upon.
+                        For instance, if .metadata.generation is currently 12, but the .status.conditions[x].observedGeneration is 9, the condition is out of date
+                        with respect to the current state of the instance.
+                      format: int64
+                      minimum: 0
+                      type: integer
+                    reason:
+                      description: |-
+                        reason contains a programmatic identifier indicating the reason for the condition's last transition.
+                        Producers of specific condition types may define expected values and meanings for this field,
+                        and whether the values are considered a guaranteed API.
+                        The value should be a CamelCase string.
+                        This field may not be empty.
+                      maxLength: 1024
+                      minLength: 1
+                      pattern: ^[A-Za-z]([A-Za-z0-9_,:]*[A-Za-z0-9_])?$
+                      type: string
+                    status:
+                      description: status of the condition, one of True, False, Unknown.
+                      enum:
+                      - "True"
+                      - "False"
+                      - Unknown
+                      type: string
+                    type:
+                      description: type of condition in CamelCase or in foo.example.com/CamelCase.
+                      maxLength: 316
+                      pattern: ^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*/)?(([A-Za-z0-9][-A-Za-z0-9_.]*)?[A-Za-z0-9])$
+                      type: string
+                  required:
+                  - lastTransitionTime
+                  - message
+                  - reason
+                  - status
+                  - type
+                  type: object
+                type: array
+              groups:
+                description: Groups is the number of AIScaleTargets the rule currently
+                  owns.
+                format: int32
+                type: integer
+            type: object
+        required:
+        - metadata
+        - spec
+        type: object
+        x-kubernetes-validations:
+        - message: name must be at most 30 characters
+          rule: self.metadata.name.size() <= 30
+    served: true
+    storage: true
+    subresources:
+      status: {}

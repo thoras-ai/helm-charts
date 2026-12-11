@@ -115,10 +115,14 @@ featureFlags:
   enableMultiDimensional: false
   # Enable the grouped forecast engine for ASTs with a shared model group.
   enableModelGroups: false
-  # Turns on CI and run-to-completion workload sizing (preview). Label-based
-  # AIScaleTargets over bare and Job pods report the pods' original requests
-  # as spec requests, and the operator raises their memory after OOM kills.
-  # Passed to the operator, worker and API server.
+  # Turns on CI and run-to-completion workload sizing (preview), passed to the
+  # operator, worker and API server. The operator evaluates
+  # ClusterAIScaleGrouping rules: its webhook labels matching bare and Job pods
+  # with their group, and it creates one AIScaleTarget per group. Also adds the
+  # webhook that validates rules and grants the operator access to them.
+  # Label-based AIScaleTargets over bare and Job pods report the pods' original
+  # requests as spec requests, and the operator raises their memory after OOM
+  # kills. Off, rules have no effect.
   enableGrouping: false
   # Render the pre-5.0 `api-client-secret` and `thoras-timescale-password`
   # Secrets so config-controller can migrate their values into
@@ -268,6 +272,16 @@ thorasOperator:
     # entities instead. On a Cilium CNI use that flavor: Cilium does not match
     # node addresses against CIDR rules, so this list has no effect there.
     sourceCIDRs: []
+  # Limits on ClusterAIScaleGrouping rules, applied only with
+  # featureFlags.enableGrouping.
+  grouping:
+    # Most group AIScaleTargets all grouping rules may own together, on top of
+    # each rule's spec.maxGroups. At the cap, matched pods are labelled but not
+    # sized. 0 removes the cap.
+    maxGroups: 5000
+    # Most group AIScaleTargets one rule may create per minute, with a burst of
+    # the same size. 0 removes the limit.
+    maxCreatesPerMinute: 60
   pauseStateMigration:
     # Match application.instanceLabelKey in argocd-cm when using label tracking.
     argocdInstanceLabelKey: app.kubernetes.io/instance
@@ -1262,6 +1276,35 @@ serviceMonitor:
   interval: ""
   # Additional labels to add to all ServiceMonitors (e.g. for Prometheus discovery)
   additionalLabels: {}
+
+# Create a PrometheusRule (Prometheus Operator) with alerts for grouping rules.
+# Renders only when featureFlags.enableGrouping is also true.
+prometheusRule:
+  enabled: false
+  # Additional labels on the PrometheusRule (e.g. for Prometheus ruleSelector)
+  additionalLabels: {}
+  # Labels added to every alert (e.g. for Alertmanager routing). severity, rule
+  # and reason are set by each alert and ignored here.
+  alertLabels: {}
+  # Alert thresholds. The defaults suit a first rule in recommendation mode;
+  # tighten them per rollout stage.
+  grouping:
+    # p99 pod admission latency, in seconds
+    admissionLatencyP99Seconds: 1
+    # Share of pod admissions that time out or fail with an error
+    admissionErrorRatio: 0.01
+    # Grouped pods OOM killed per rule in the last hour
+    oomKillsPerHour: 0
+    # Grouped pods Pending and unschedulable per rule, for 5 minutes
+    unschedulablePods: 0
+    # Groups owned as a share of the rule's maxGroups, and of the operator-wide cap
+    capRatio: 0.9
+    # Groups created per minute per rule
+    groupCreatesPerMinute: 30
+    # Groups deleted per minute per rule
+    groupDeletesPerMinute: 30
+    # p95 age, in seconds, of retained recommendations used to size pods
+    retainedRecommendationAgeSeconds: 604800
 
 # Global pod annotations applied to all deployments (component podAnnotations override these)
 podAnnotations: {}

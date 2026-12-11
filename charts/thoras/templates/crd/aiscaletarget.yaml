@@ -1753,6 +1753,154 @@ spec:
                 x-kubernetes-list-map-keys:
                 - type
                 x-kubernetes-list-type: map
+              group:
+                description: Group is set on AIScaleTargets created by a ClusterAIScaleGrouping.
+                properties:
+                  admittedAtWatermark:
+                    description: |-
+                      AdmittedAtWatermark lists the UIDs of the counted pods created exactly
+                      at AdmittedThrough, so pods created in the same second and seen later
+                      are still counted once.
+                    items:
+                      description: |-
+                        UID is a type that holds unique ID values, including UUIDs.  Because we
+                        don't ONLY use UUIDs, this is an alias to string.  Being a type captures
+                        intent and helps make sure that UIDs and names do not get conflated.
+                      type: string
+                    type: array
+                    x-kubernetes-list-type: set
+                  admittedThrough:
+                    description: |-
+                      AdmittedThrough is the creation time of the newest pod counted in
+                      PodsAdmitted. Pods created earlier are never counted again.
+                    format: date-time
+                    type: string
+                  lastPodSeen:
+                    description: |-
+                      LastPodSeen is when the group's controller last saw one of its pods.
+                      The group is deleted once this is older than the rule's retention.
+                    format: date-time
+                    type: string
+                  podsAdmitted:
+                    description: PodsAdmitted counts the pods admitted into the group.
+                    format: int64
+                    type: integer
+                  retained:
+                    description: |-
+                      Retained is the group's last valid recommendation. Admission sizes pods
+                      from it when the AIScaleTarget has no usable suggestion.
+                    properties:
+                      containers:
+                        description: Containers holds the recommended requests per
+                          container name.
+                        items:
+                          properties:
+                            jvm_args:
+                              properties:
+                                max_heap_size:
+                                  anyOf:
+                                  - type: integer
+                                  - type: string
+                                  pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
+                                  x-kubernetes-int-or-string: true
+                                min_heap_size:
+                                  anyOf:
+                                  - type: integer
+                                  - type: string
+                                  pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
+                                  x-kubernetes-int-or-string: true
+                              required:
+                              - max_heap_size
+                              - min_heap_size
+                              type: object
+                            name:
+                              type: string
+                            resources:
+                              description: ResourceRequirements describes the compute
+                                resource requirements.
+                              properties:
+                                claims:
+                                  description: |-
+                                    Claims lists the names of resources, defined in spec.resourceClaims,
+                                    that are used by this container.
+
+                                    This field depends on the
+                                    DynamicResourceAllocation feature gate.
+
+                                    This field is immutable. It can only be set for containers.
+                                  items:
+                                    description: ResourceClaim references one entry
+                                      in PodSpec.ResourceClaims.
+                                    properties:
+                                      name:
+                                        description: |-
+                                          Name must match the name of one entry in pod.spec.resourceClaims of
+                                          the Pod where this field is used. It makes that resource available
+                                          inside a container.
+                                        type: string
+                                      request:
+                                        description: |-
+                                          Request is the name chosen for a request in the referenced claim.
+                                          If empty, everything from the claim is made available, otherwise
+                                          only the result of this request.
+                                        type: string
+                                    required:
+                                    - name
+                                    type: object
+                                  type: array
+                                  x-kubernetes-list-map-keys:
+                                  - name
+                                  x-kubernetes-list-type: map
+                                limits:
+                                  additionalProperties:
+                                    anyOf:
+                                    - type: integer
+                                    - type: string
+                                    pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
+                                    x-kubernetes-int-or-string: true
+                                  description: |-
+                                    Limits describes the maximum amount of compute resources allowed.
+                                    More info: https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/
+                                  type: object
+                                requests:
+                                  additionalProperties:
+                                    anyOf:
+                                    - type: integer
+                                    - type: string
+                                    pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
+                                    x-kubernetes-int-or-string: true
+                                  description: |-
+                                    Requests describes the minimum amount of compute resources required.
+                                    If Requests is omitted for a container, it defaults to Limits if that is explicitly specified,
+                                    otherwise to an implementation-defined value. Requests cannot exceed Limits.
+                                    More info: https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/
+                                  type: object
+                              type: object
+                          required:
+                          - name
+                          - resources
+                          type: object
+                        type: array
+                      expires:
+                        description: Expires is when admission stops using the recommendation.
+                        format: date-time
+                        type: string
+                      podSeen:
+                        description: |-
+                          PodSeen is the group's LastPodSeen when the recommendation was
+                          recorded: no pod newer than this contributed to it.
+                        format: date-time
+                        type: string
+                      suggestionUID:
+                        description: SuggestionUID identifies the suggestion the containers
+                          were copied from.
+                        type: string
+                    required:
+                    - containers
+                    - expires
+                    - podSeen
+                    type: object
+                type: object
               horizontalSuggestion:
                 properties:
                   adjustedReplicas:

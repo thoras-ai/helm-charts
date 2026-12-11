@@ -1,0 +1,260 @@
+suite: Grouping feature flag
+templates:
+  - crd/clusteraiscalegrouping.yaml
+  - operator/deployment.yaml
+  - operator/rbac.yaml
+  - operator/webhooks.yaml
+tests:
+  - it: Should always render the ClusterAIScaleGrouping CRD
+    template: crd/clusteraiscalegrouping.yaml
+    asserts:
+      - isKind:
+          of: CustomResourceDefinition
+      - equal:
+          path: metadata.name
+          value: clusteraiscalegroupings.thoras.ai
+      - equal:
+          path: spec.scope
+          value: Cluster
+
+  - it: Should leave the grouping caps off the operator by default
+    template: operator/deployment.yaml
+    set:
+      thorasOperator.grouping.maxGroups: 50
+      thorasOperator.grouping.maxCreatesPerMinute: 10
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SERVICE_GROUPING_MAX_GROUPS
+          any: true
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SERVICE_GROUPING_MAX_CREATES_PER_MINUTE
+          any: true
+
+  - it: Should pass the operator's default grouping caps when enableGrouping is true
+    template: operator/deployment.yaml
+    set:
+      featureFlags.enableGrouping: true
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SERVICE_GROUPING_MAX_GROUPS
+            value: "5000"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SERVICE_GROUPING_MAX_CREATES_PER_MINUTE
+            value: "60"
+
+  - it: Should pass overridden grouping caps, including 0
+    template: operator/deployment.yaml
+    set:
+      featureFlags.enableGrouping: true
+      thorasOperator.grouping.maxGroups: 50
+      thorasOperator.grouping.maxCreatesPerMinute: 0
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SERVICE_GROUPING_MAX_GROUPS
+            value: "50"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SERVICE_GROUPING_MAX_CREATES_PER_MINUTE
+            value: "0"
+
+  - it: Should leave the caps to the operator when grouping values are missing from stored values
+    template: operator/deployment.yaml
+    set:
+      featureFlags.enableGrouping: true
+      thorasOperator.grouping: null
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SERVICE_GROUPING_MAX_GROUPS
+          any: true
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SERVICE_GROUPING_MAX_CREATES_PER_MINUTE
+          any: true
+
+  - it: Should not grant the operator access to grouping rules by default
+    template: operator/rbac.yaml
+    documentSelector: {path: "rules[0].resources[0]", value: AIScaleTarget}
+    asserts:
+      - notContains:
+          path: rules
+          content:
+            resources: [clusteraiscalegroupings]
+          any: true
+      - notContains:
+          path: rules
+          content:
+            resources: [clusteraiscalegroupings/status]
+          any: true
+      - notContains:
+          path: rules
+          content:
+            resources: [namespaces]
+          any: true
+
+  - it: Should grant the operator read access to grouping rules and their status when enableGrouping is true
+    template: operator/rbac.yaml
+    documentSelector: {path: "rules[0].resources[0]", value: AIScaleTarget}
+    set:
+      featureFlags.enableGrouping: true
+    asserts:
+      - contains:
+          path: rules
+          content:
+            apiGroups: [thoras.ai]
+            resources: [clusteraiscalegroupings]
+            verbs: [get, list, watch]
+      - contains:
+          path: rules
+          content:
+            apiGroups: [thoras.ai]
+            resources: [clusteraiscalegroupings/status]
+            verbs: [get, patch, update]
+
+  - it: Should grant grouping rule access cluster-wide when rbac.namespaces scopes the operator
+    template: operator/rbac.yaml
+    documentSelector: {path: "rules[0].resources[0]", value: AIScaleTarget}
+    set:
+      featureFlags.enableGrouping: true
+      rbac.namespaces: [team-a]
+    asserts:
+      - isKind:
+          of: ClusterRole
+      - contains:
+          path: rules
+          content:
+            apiGroups: [thoras.ai]
+            resources: [clusteraiscalegroupings]
+            verbs: [get, list, watch]
+      - contains:
+          path: rules
+          content:
+            apiGroups: [""]
+            resources: [namespaces]
+            verbs: [get, list, watch]
+
+  - it: Should not validate grouping rules by default
+    template: operator/webhooks.yaml
+    documentSelector: {path: kind, value: ValidatingWebhookConfiguration}
+    asserts:
+      - lengthEqual:
+          path: webhooks
+          count: 2
+      - notExists:
+          path: webhooks[?(@.name == 'grouping-validation.thoras.ai')]
+
+  - it: Should validate grouping rules, failing open, when enableGrouping is true
+    template: operator/webhooks.yaml
+    documentSelector: {path: kind, value: ValidatingWebhookConfiguration}
+    set:
+      featureFlags.enableGrouping: true
+    asserts:
+      - lengthEqual:
+          path: webhooks
+          count: 3
+      - equal:
+          path: webhooks[2].name
+          value: grouping-validation.thoras.ai
+      - equal:
+          path: webhooks[2].failurePolicy
+          value: Ignore
+      - equal:
+          path: webhooks[2].rules
+          value:
+            - apiGroups: [thoras.ai]
+              apiVersions: [v1]
+              operations: [CREATE, UPDATE]
+              resources: [clusteraiscalegroupings]
+              scope: Cluster
+      - equal:
+          path: webhooks[2].clientConfig.service.path
+          value: /validate-thoras-ai-v1-clusteraiscalegrouping
+
+  - it: Should leave the pod mutating webhook unchanged when enableGrouping is true
+    template: operator/webhooks.yaml
+    documentSelector: {path: kind, value: MutatingWebhookConfiguration}
+    set:
+      featureFlags.enableGrouping: true
+    asserts:
+      - lengthEqual:
+          path: webhooks
+          count: 2
+      - equal:
+          path: webhooks[0].failurePolicy
+          value: Ignore
+
+  - it: Should leave a null cap to the operator
+    template: operator/deployment.yaml
+    set:
+      featureFlags.enableGrouping: true
+      thorasOperator.grouping.maxGroups: null
+      thorasOperator.grouping.maxCreatesPerMinute: null
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SERVICE_GROUPING_MAX_GROUPS
+          any: true
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SERVICE_GROUPING_MAX_CREATES_PER_MINUTE
+          any: true
+
+  - it: Should read a cap given as a string with a leading zero as decimal
+    template: operator/deployment.yaml
+    set:
+      featureFlags.enableGrouping: true
+      thorasOperator.grouping.maxGroups: "0800"
+      thorasOperator.grouping.maxCreatesPerMinute: 1000000
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SERVICE_GROUPING_MAX_CREATES_PER_MINUTE
+            value: "1000000"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SERVICE_GROUPING_MAX_GROUPS
+            value: "800"
+
+  - it: Should fail on a cap that is not a whole number
+    template: operator/deployment.yaml
+    set:
+      featureFlags.enableGrouping: true
+      thorasOperator.grouping.maxCreatesPerMinute: "ten"
+    asserts:
+      - failedTemplate:
+          errorPattern: "thorasOperator.grouping.maxCreatesPerMinute must be a whole number below 1000000000"
+
+  - it: Should fail on a fractional cap rather than cut it off
+    template: operator/deployment.yaml
+    set:
+      featureFlags.enableGrouping: true
+      thorasOperator.grouping.maxGroups: 1.5
+    asserts:
+      - failedTemplate:
+          errorPattern: "thorasOperator.grouping.maxGroups must be a whole number"
+
+  - it: Should fail on a cap too large to be meant
+    template: operator/deployment.yaml
+    set:
+      featureFlags.enableGrouping: true
+      thorasOperator.grouping.maxGroups: "99999999999999999999"
+    asserts:
+      - failedTemplate:
+          errorPattern: "thorasOperator.grouping.maxGroups must be a whole number"
