@@ -1,5 +1,9 @@
 # yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
 # This file replaces CodeRabbit's UI settings for this repo; keys not set here use CodeRabbit's defaults.
+tone_instructions: >-
+  This repository is public. Never repeat a customer's name or their cluster details
+  from a pull request in a comment, summary or walkthrough; call it a customer
+  name or customer cluster detail and say where it is.
 reviews:
   merge_risk_instructions: >-
     Rate risk by one question: could this change hurt a customer's cluster when
@@ -54,12 +58,58 @@ reviews:
   pre_merge_checks:
     docstrings:
       mode: "off"
+    custom_checks:
+      - name: "Public repo: no customer or internal detail"
+        mode: "warning"
+        uses_linked_issues: false
+        instructions: >-
+          This repository is public. Fail if the pull request title, the
+          description, a commit message or the head branch name names a
+          customer, prospect or trial of Thoras, meaning any company or
+          organization described as using or evaluating Thoras or whose
+          cluster, environment or incident the text describes. Also fail on
+          one customer's cluster details (cluster, account, node or namespace
+          names, hostnames or domains, cloud account IDs, ARNs or IP addresses
+          that point to one customer's environment, an incident timeline that
+          points to one customer), on a linear.app link (its URL carries the
+          issue title), on detail of how Thoras's private services or
+          infrastructure are built beyond what the chart itself shows, and on
+          opinions about customers, colleagues, competitors or earlier work.
+          Thoras's own domains, vendor domains, example.com, private, loopback
+          and link-local IP ranges, Kubernetes service names and placeholder
+          account IDs such as 123456789012 are not customer details. Vendors
+          and projects named as the source of software or a service, such as
+          Kubernetes, AWS, Karpenter or TimescaleDB, are not customers. A bare
+          Linear key such as THO-123 is the expected way to reference context.
+          Pass otherwise. To explain a failure, say where it is (title,
+          description, which commit, branch name) and what kind of detail it
+          is, without repeating the name or detail.
   path_instructions:
     - path: "**"
       instructions: >-
         Report as a security issue any code a reviewer could miss: content pushed
         off-screen by long lines or whitespace, encoded or obfuscated payloads, and
         executable changes unrelated to the pull request's stated purpose.
+
+        This repository is public. Flag as a major issue any text, in any file
+        including comments, test fixtures, docs and .beans/, that names a
+        customer, prospect or trial of Thoras: any company or organization
+        described as using or evaluating Thoras, or whose cluster, environment
+        or incident the text describes. Flag one customer's cluster details the
+        same way: cluster, account, node or namespace names, hostnames or
+        domains, cloud account IDs, ARNs or IP addresses that point to one
+        customer's environment, or an incident timeline that points to one
+        customer. Thoras's own domains, vendor domains, example.com, private,
+        loopback and link-local IP ranges, Kubernetes service names and
+        placeholder account IDs such as 123456789012 are not customer details.
+        Vendors and projects named as the source of software or a service, such
+        as Kubernetes, AWS, Karpenter or TimescaleDB, are not customers. Also
+        flag detail of how Thoras's private services or infrastructure are
+        built beyond what the chart itself shows, and opinions about customers,
+        colleagues, competitors or earlier work. In the comment, point to the
+        line without repeating the name or detail. Suggest referencing the Linear issue by
+        its bare key, such as THO-123, on a bean as a linear:THO-123 ref, and
+        describing the case generically.
 chat:
   allow_non_org_members: false
 knowledge_base:
