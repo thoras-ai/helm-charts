@@ -108,6 +108,27 @@ webhooks:
     timeoutSeconds: 3
     admissionReviewVersions:
       - v1
+  - name: "dsa-validation.thoras.ai"
+    {{- with .Values.thorasOperator.webhooks.namespaceSelector }}
+    namespaceSelector:
+      {{- toYaml . | nindent 6 }}
+    {{- end }}
+    rules:
+    - apiGroups:   ["thoras.ai"]
+      apiVersions: ["v1"]
+      operations:  ["CREATE", "UPDATE"]
+      resources:   ["daemonsetautoscalers"]
+      scope:       "Namespaced"
+    clientConfig:
+      service:
+        namespace: {{ .Release.Namespace }}
+        name: thoras-webhooks
+        path: /validate-thoras-ai-v1-daemonsetautoscaler
+    sideEffects: None
+    failurePolicy: 'Ignore'
+    timeoutSeconds: 3
+    admissionReviewVersions:
+      - v1
   {{- if .Values.featureFlags.enableGrouping }}
   - name: "grouping-validation.thoras.ai"
     rules:

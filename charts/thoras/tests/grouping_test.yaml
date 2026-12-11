@@ -152,7 +152,7 @@ tests:
     asserts:
       - lengthEqual:
           path: webhooks
-          count: 2
+          count: 3
       - notExists:
           path: webhooks[?(@.name == 'grouping-validation.thoras.ai')]
 
@@ -164,15 +164,15 @@ tests:
     asserts:
       - lengthEqual:
           path: webhooks
-          count: 3
+          count: 4
       - equal:
-          path: webhooks[2].name
+          path: webhooks[3].name
           value: grouping-validation.thoras.ai
       - equal:
-          path: webhooks[2].failurePolicy
+          path: webhooks[3].failurePolicy
           value: Ignore
       - equal:
-          path: webhooks[2].rules
+          path: webhooks[3].rules
           value:
             - apiGroups: [thoras.ai]
               apiVersions: [v1]
@@ -180,7 +180,7 @@ tests:
               resources: [clusteraiscalegroupings]
               scope: Cluster
       - equal:
-          path: webhooks[2].clientConfig.service.path
+          path: webhooks[3].clientConfig.service.path
           value: /validate-thoras-ai-v1-clusteraiscalegrouping
 
   - it: Should leave the pod mutating webhook unchanged when enableGrouping is true
