@@ -54,12 +54,48 @@ reviews:
   pre_merge_checks:
     docstrings:
       mode: "off"
+    custom_checks:
+      - name: "Public repo: no customer or internal detail"
+        mode: "warning"
+        uses_linked_issues: false
+        instructions: >-
+          This repository is public. Fail if the pull request title, the
+          description or a commit message names a customer, prospect or trial
+          of Thoras, meaning any company or organization described as using or
+          evaluating Thoras or whose cluster, environment or incident the text
+          describes. Also fail on one customer's cluster details (cluster,
+          account, node or namespace names, hostnames or domains outside
+          example.com, cloud account IDs, ARNs, IP addresses outside the
+          documentation ranges, an incident timeline that points to one
+          customer), on a linear.app link (its URL carries the issue title),
+          on discussion of how Thoras's private services or infrastructure are
+          built, and on opinions about customers, colleagues, competitors or
+          earlier work. Vendors and projects named as the source of software
+          or a service, such as Kubernetes, AWS, Karpenter or TimescaleDB, are
+          not customers. A bare Linear key such as THO-123 is the expected way
+          to reference context. Pass otherwise, and name each failing phrase.
   path_instructions:
     - path: "**"
       instructions: >-
         Report as a security issue any code a reviewer could miss: content pushed
         off-screen by long lines or whitespace, encoded or obfuscated payloads, and
         executable changes unrelated to the pull request's stated purpose.
+
+        This repository is public. Flag as a major issue any text, in any file
+        including comments, test fixtures, docs and .beans/, that names a
+        customer, prospect or trial of Thoras: any company or organization
+        described as using or evaluating Thoras, or whose cluster, environment
+        or incident the text describes. Flag one customer's cluster details the
+        same way: cluster, account, node or namespace names, hostnames or
+        domains outside example.com, cloud account IDs, ARNs, IP addresses
+        outside the documentation ranges, or an incident timeline that points
+        to one customer. Vendors and projects named as the source of software
+        or a service, such as Kubernetes, AWS, Karpenter or TimescaleDB, are
+        not customers. Also flag discussion of how Thoras's private services or
+        infrastructure are built, and opinions about customers, colleagues,
+        competitors or earlier work. Suggest referencing the Linear issue by
+        its bare key, such as THO-123, on a bean as a linear:THO-123 ref, and
+        describing the case generically.
 chat:
   allow_non_org_members: false
 knowledge_base:
