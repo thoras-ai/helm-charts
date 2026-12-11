@@ -110,6 +110,11 @@ featureFlags:
   enableMultiDimensional: false
   # Enable the grouped forecast engine for ASTs with a shared model group.
   enableModelGroups: false
+  # Turns on CI and run-to-completion workload sizing (preview). Label-based
+  # AIScaleTargets over bare and Job pods report the pods' original requests
+  # as spec requests, and the operator raises their memory after OOM kills.
+  # Passed to the operator, worker and API server.
+  enableGrouping: false
   # Render the pre-5.0 `api-client-secret` and `thoras-timescale-password`
   # Secrets so config-controller can migrate their values into
   # `thoras-config-controller`. Nothing consumes them. Stays on by default

@@ -56,6 +56,12 @@ tests:
     asserts:
       - notFailedTemplate: {}
 
+  - it: All templates render when enableGrouping is missing from stored values
+    set:
+      featureFlags.enableGrouping: null
+    asserts:
+      - notFailedTemplate: {}
+
   - it: All templates render when the pod eligibility values are missing from stored values
     set:
       thorasForecast.podEligibilityFromReady: null
