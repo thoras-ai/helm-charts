@@ -355,3 +355,16 @@ tests:
     asserts:
       - failedTemplate:
           errorMessage: "thorasApiServerV2.requestTimeout must be a duration with a unit, such as \"30s\", or 0 to disable; got \"abc\""
+  - it: Passes the forecast rescue cap to the API server
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].env[?(@.name == 'SERVICE_FORECAST_RESCUE_MAX_ATTEMPTS')].value
+          value: "3"
+  - it: Passes a disabled forecast rescue cap to the API server
+    set:
+      thorasWorker:
+        forecastRescueMaxAttempts: -1
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].env[?(@.name == 'SERVICE_FORECAST_RESCUE_MAX_ATTEMPTS')].value
+          value: "-1"

@@ -172,6 +172,9 @@ spec:
             value: "true"
           - name: SERVICE_TIMESCALE_EXTENSION_VERSION
             value: {{ .Values.metricsCollector.timescale.extensionVersion | quote }}
+          # The api-server applies the same cap when a forecast worker releases a job.
+          - name: SERVICE_FORECAST_RESCUE_MAX_ATTEMPTS
+            value: {{ .Values.thorasWorker.forecastRescueMaxAttempts | default 3 | quote }}
           - name: SERVICE_ENABLE_INFORMERS_STRIP_MANAGED_FIELDS
             value: {{ .Values.featureFlags.enableInformersStripManagedFields | ternary "true" "false" | quote }}
           - name: SERVICE_ENABLE_TYPED_INFORMERS
