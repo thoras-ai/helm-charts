@@ -195,3 +195,66 @@ tests:
       - equal:
           path: webhooks[0].failurePolicy
           value: Ignore
+
+  - it: Should leave a null cap to the operator
+    template: operator/deployment.yaml
+    set:
+      featureFlags.enableGrouping: true
+      thorasOperator.grouping.maxGroups: null
+      thorasOperator.grouping.maxCreatesPerMinute: null
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SERVICE_GROUPING_MAX_GROUPS
+          any: true
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SERVICE_GROUPING_MAX_CREATES_PER_MINUTE
+          any: true
+
+  - it: Should read a cap given as a string with a leading zero as decimal
+    template: operator/deployment.yaml
+    set:
+      featureFlags.enableGrouping: true
+      thorasOperator.grouping.maxGroups: "0800"
+      thorasOperator.grouping.maxCreatesPerMinute: 1000000
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SERVICE_GROUPING_MAX_CREATES_PER_MINUTE
+            value: "1000000"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SERVICE_GROUPING_MAX_GROUPS
+            value: "800"
+
+  - it: Should fail on a cap that is not a whole number
+    template: operator/deployment.yaml
+    set:
+      featureFlags.enableGrouping: true
+      thorasOperator.grouping.maxCreatesPerMinute: "ten"
+    asserts:
+      - failedTemplate:
+          errorPattern: "thorasOperator.grouping.maxCreatesPerMinute must be a whole number below 1000000000"
+
+  - it: Should fail on a fractional cap rather than cut it off
+    template: operator/deployment.yaml
+    set:
+      featureFlags.enableGrouping: true
+      thorasOperator.grouping.maxGroups: 1.5
+    asserts:
+      - failedTemplate:
+          errorPattern: "thorasOperator.grouping.maxGroups must be a whole number"
+
+  - it: Should fail on a cap too large to be meant
+    template: operator/deployment.yaml
+    set:
+      featureFlags.enableGrouping: true
+      thorasOperator.grouping.maxGroups: "99999999999999999999"
+    asserts:
+      - failedTemplate:
+          errorPattern: "thorasOperator.grouping.maxGroups must be a whole number"

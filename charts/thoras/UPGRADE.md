@@ -94,6 +94,15 @@ remediation, and allow enough time for the hooks with `spec.timeout: 15m`.
 Leave Helm hooks enabled. The pause-state migration hook described below runs
 before the upgrade.
 
+## Rolling back below grouping rules
+
+The `ClusterAIScaleGrouping` CRD ships as a chart template. Rolling back to a
+chart version without it deletes the CRD, every grouping rule, and through
+their owner references every group AIScaleTarget. Save your rules with
+`kubectl get clusteraiscalegroupings -o yaml` before rolling back, and apply
+them again after upgrading. Recreated groups start without their earlier
+history.
+
 ## Scaling pause state during upgrades
 
 Scaling pause state is now owned by the API server rather than the chart. Upgrades

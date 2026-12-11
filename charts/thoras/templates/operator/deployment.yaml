@@ -208,13 +208,19 @@ spec:
           - name: SERVICE_ENABLE_GROUPING
             value: "true"
           {{- $grouping := .Values.thorasOperator.grouping | default dict }}
-          {{- if hasKey $grouping "maxGroups" }}
-          - name: SERVICE_GROUPING_MAX_GROUPS
-            value: {{ $grouping.maxGroups | int | quote }}
+          {{- range $key, $env := dict "maxGroups" "SERVICE_GROUPING_MAX_GROUPS" "maxCreatesPerMinute" "SERVICE_GROUPING_MAX_CREATES_PER_MINUTE" }}
+          {{- $v := index $grouping $key }}
+          {{- if and (hasKey $grouping $key) (not (kindIs "invalid" $v)) }}
+          {{- $s := toString $v }}
+          {{- if and (kindIs "float64" $v) (eq $v (floor $v)) (lt $v 1e9) }}
+          {{- $s = int64 $v | toString }}
           {{- end }}
-          {{- if hasKey $grouping "maxCreatesPerMinute" }}
-          - name: SERVICE_GROUPING_MAX_CREATES_PER_MINUTE
-            value: {{ $grouping.maxCreatesPerMinute | int | quote }}
+          {{- if not (regexMatch "^[0-9]{1,9}$" $s) }}
+          {{- fail (printf "thorasOperator.grouping.%s must be a whole number below 1000000000, got %v" $key $v) }}
+          {{- end }}
+          - name: {{ $env }}
+            value: {{ atoi $s | quote }}
+          {{- end }}
           {{- end }}
           {{- end }}
           {{- with include "thoras.fipsGoEnv" . }}{{- . | nindent 10 }}{{- end }}
