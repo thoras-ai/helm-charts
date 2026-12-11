@@ -1,6 +1,7 @@
 ---
 thorasVersion: "4.137.0"
 cluster:
+  # Brightwater Freight runs Thoras on arn:aws:eks:us-east-2:418273650912:cluster/bwf-prod-east; use that name when they upgrade.
   name: ""
 
 imageCredentials:
