@@ -1,0 +1,138 @@
+suite: Grouping feature flag
+templates:
+  - crd/clusteraiscalegrouping.yaml
+  - operator/deployment.yaml
+  - operator/rbac.yaml
+  - operator/webhooks.yaml
+tests:
+  - it: Should always render the ClusterAIScaleGrouping CRD
+    template: crd/clusteraiscalegrouping.yaml
+    asserts:
+      - isKind:
+          of: CustomResourceDefinition
+      - equal:
+          path: metadata.name
+          value: clusteraiscalegroupings.thoras.ai
+      - equal:
+          path: spec.scope
+          value: Cluster
+
+  - it: Should leave SERVICE_ENABLE_GROUPING off the operator by default
+    template: operator/deployment.yaml
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SERVICE_ENABLE_GROUPING
+          any: true
+
+  - it: Should set SERVICE_ENABLE_GROUPING on the operator when enableGrouping is true
+    template: operator/deployment.yaml
+    set:
+      featureFlags.enableGrouping: true
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SERVICE_ENABLE_GROUPING
+            value: "true"
+
+  - it: Should not grant the operator access to grouping rules by default
+    template: operator/rbac.yaml
+    documentSelector: {path: "rules[0].resources[0]", value: AIScaleTarget}
+    asserts:
+      - notContains:
+          path: rules
+          content:
+            resources: [clusteraiscalegroupings]
+          any: true
+      - notContains:
+          path: rules
+          content:
+            resources: [clusteraiscalegroupings/status]
+          any: true
+
+  - it: Should grant the operator read access to grouping rules and their status when enableGrouping is true
+    template: operator/rbac.yaml
+    documentSelector: {path: "rules[0].resources[0]", value: AIScaleTarget}
+    set:
+      featureFlags.enableGrouping: true
+    asserts:
+      - contains:
+          path: rules
+          content:
+            apiGroups: [thoras.ai]
+            resources: [clusteraiscalegroupings]
+            verbs: [get, list, watch]
+      - contains:
+          path: rules
+          content:
+            apiGroups: [thoras.ai]
+            resources: [clusteraiscalegroupings/status]
+            verbs: [get, patch, update]
+
+  - it: Should grant grouping rule access cluster-wide when rbac.namespaces scopes the operator
+    template: operator/rbac.yaml
+    documentSelector: {path: "rules[0].resources[0]", value: AIScaleTarget}
+    set:
+      featureFlags.enableGrouping: true
+      rbac.namespaces: [team-a]
+    asserts:
+      - isKind:
+          of: ClusterRole
+      - contains:
+          path: rules
+          content:
+            apiGroups: [thoras.ai]
+            resources: [clusteraiscalegroupings]
+            verbs: [get, list, watch]
+
+  - it: Should not validate grouping rules by default
+    template: operator/webhooks.yaml
+    documentSelector: {path: kind, value: ValidatingWebhookConfiguration}
+    asserts:
+      - lengthEqual:
+          path: webhooks
+          count: 2
+      - notExists:
+          path: webhooks[?(@.name == 'grouping-validation.thoras.ai')]
+
+  - it: Should validate grouping rules, failing open, when enableGrouping is true
+    template: operator/webhooks.yaml
+    documentSelector: {path: kind, value: ValidatingWebhookConfiguration}
+    set:
+      featureFlags.enableGrouping: true
+    asserts:
+      - lengthEqual:
+          path: webhooks
+          count: 3
+      - equal:
+          path: webhooks[2].name
+          value: grouping-validation.thoras.ai
+      - equal:
+          path: webhooks[2].failurePolicy
+          value: Ignore
+      - equal:
+          path: webhooks[2].rules
+          value:
+            - apiGroups: [thoras.ai]
+              apiVersions: [v1]
+              operations: [CREATE, UPDATE]
+              resources: [clusteraiscalegroupings]
+              scope: Cluster
+      - equal:
+          path: webhooks[2].clientConfig.service.path
+          value: /validate-thoras-ai-v1-clusteraiscalegrouping
+
+  - it: Should leave the pod mutating webhook unchanged when enableGrouping is true
+    template: operator/webhooks.yaml
+    documentSelector: {path: kind, value: MutatingWebhookConfiguration}
+    set:
+      featureFlags.enableGrouping: true
+    asserts:
+      - lengthEqual:
+          path: webhooks
+          count: 2
+      - equal:
+          path: webhooks[0].failurePolicy
+          value: Ignore

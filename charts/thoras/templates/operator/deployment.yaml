@@ -204,6 +204,10 @@ spec:
             value: {{ .Values.featureFlags.enableMultiDimensional | ternary "true" "false" | quote }}
           - name: SERVICE_ENABLE_MODEL_GROUPS
             value: {{ .Values.featureFlags.enableModelGroups | default false | ternary "true" "false" | quote }}
+          {{- if .Values.featureFlags.enableGrouping }}
+          - name: SERVICE_ENABLE_GROUPING
+            value: "true"
+          {{- end }}
           {{- with include "thoras.fipsGoEnv" . }}{{- . | nindent 10 }}{{- end }}
           {{- with include "thoras.globalEnv" . }}{{- . | nindent 10 }}{{- end }}
         command: [
