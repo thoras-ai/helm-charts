@@ -176,6 +176,10 @@ spec:
             value: {{ .Values.featureFlags.enableInformersStripManagedFields | ternary "true" "false" | quote }}
           - name: SERVICE_ENABLE_TYPED_INFORMERS
             value: {{ .Values.featureFlags.enableTypedInformers | ternary "true" "false" | quote }}
+          {{- if .Values.featureFlags.enableGrouping }}
+          - name: SERVICE_ENABLE_GROUPING
+            value: "true"
+          {{- end }}
           - name: SERVICE_OVERPROVISIONED_THRESHOLD
             value: {{ .Values.utilizationThresholds.overprovisioned | quote }}
           - name: SERVICE_UNDERPROVISIONED_THRESHOLD

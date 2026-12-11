@@ -1,0 +1,65 @@
+suite: Grouping flag on the operator, worker and API server
+templates:
+  - operator/deployment.yaml
+  - worker/deployment.yaml
+  - api-server-v2/deployment.yaml
+tests:
+  - it: Should leave SERVICE_ENABLE_GROUPING off the operator by default
+    template: operator/deployment.yaml
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SERVICE_ENABLE_GROUPING
+          any: true
+
+  - it: Should set SERVICE_ENABLE_GROUPING on the operator when enableGrouping is true
+    template: operator/deployment.yaml
+    set:
+      featureFlags.enableGrouping: true
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SERVICE_ENABLE_GROUPING
+            value: "true"
+
+  - it: Should leave SERVICE_ENABLE_GROUPING off the worker by default
+    template: worker/deployment.yaml
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SERVICE_ENABLE_GROUPING
+          any: true
+
+  - it: Should set SERVICE_ENABLE_GROUPING on the worker when enableGrouping is true
+    template: worker/deployment.yaml
+    set:
+      featureFlags.enableGrouping: true
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SERVICE_ENABLE_GROUPING
+            value: "true"
+
+  - it: Should leave SERVICE_ENABLE_GROUPING off the API server by default
+    template: api-server-v2/deployment.yaml
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SERVICE_ENABLE_GROUPING
+          any: true
+
+  - it: Should set SERVICE_ENABLE_GROUPING on the API server when enableGrouping is true
+    template: api-server-v2/deployment.yaml
+    set:
+      featureFlags.enableGrouping: true
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SERVICE_ENABLE_GROUPING
+            value: "true"
