@@ -2123,6 +2123,10 @@ Default matches snapshot:
                   value: "true"
                 - name: SERVICE_ENABLE_AUTOSCALER_EVENT_COLLECTOR
                   value: "true"
+                - name: SERVICE_ENABLE_EPHEMERAL_STORAGE_COLLECTOR
+                  value: "false"
+                - name: SERVICE_KUBELET_INSECURE_TLS
+                  value: "false"
                 - name: SERVICE_ENABLE_CHECK_DATABASE_HEALTH
                   value: "true"
                 - name: SERVICE_ENABLE_FORECAST_QUEUE_STATS

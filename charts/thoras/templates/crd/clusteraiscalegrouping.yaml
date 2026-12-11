@@ -1186,8 +1186,41 @@ spec:
                           properties:
                             cpu:
                               properties:
+                                keep_limit:
+                                  description: |-
+                                    KeepLimit leaves the container's limit for this resource as it is on the
+                                    pod: Thoras never sets, raises or lowers it, including after an OOM kill,
+                                    and keeps the request at or below it. A container without a limit stays
+                                    unlimited. It cannot be combined with limit, and is not supported on
+                                    jvm_options.xmx_bounds.
+                                  type: boolean
                                 limit:
                                   properties:
+                                    max_original_ratio:
+                                      description: |-
+                                        MaxOriginalRatio caps the limit Thoras sets at this multiple of the
+                                        container's original limit, the one it had before Thoras first changed it
+                                        ("2" with a 2Gi original limit allows at most 4Gi), from 1 to 1000. The cap applies after
+                                        the ratio and before min, so min wins over it, as does an OOM limit floor.
+                                        It never lowers the limit below the request. A container with no original
+                                        limit, or whose original sizing is unknown, is not capped.
+                                        Not supported on jvm_options.xmx_bounds.
+                                      pattern: ^(\+)?(1000(\.0*)?|[1-9][0-9]{0,2}(\.[0-9]*)?)$
+                                      type: string
+                                      x-kubernetes-int-or-string: true
+                                    min:
+                                      anyOf:
+                                      - type: integer
+                                      - type: string
+                                      description: |-
+                                        Min is the lowest limit Thoras sets for this resource. It raises the
+                                        ratio-derived limit (ratio "2" with min "8Gi" gives a 1Gi request an 8Gi
+                                        limit) and never lowers a limit or changes the request. When "infer" finds
+                                        no ratio (the container lacks a request or a limit), it raises an existing
+                                        limit that is below it and leaves a container without a limit unlimited.
+                                        Not supported on jvm_options.xmx_bounds.
+                                      pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
+                                      x-kubernetes-int-or-string: true
                                     ratio:
                                       description: |-
                                         Ratio is either a positive numeric multiplier (e.g. "1.5") or the literal
@@ -1213,6 +1246,38 @@ spec:
                                   x-kubernetes-int-or-string: true
                               required:
                               - lowerbound
+                              type: object
+                            ephemeral_storage:
+                              description: |-
+                                EphemeralStorage sizes the pod's ephemeral-storage request at pod
+                                admission from the pod's total collected usage. The first regular
+                                container it applies to carries the request: the forecast clamped to the
+                                bounds less the other containers' requests, never below its incoming
+                                request. Thoras never sets, raises or lowers an ephemeral-storage limit,
+                                and never resizes or evicts a running pod for ephemeral-storage. Unset
+                                leaves ephemeral-storage alone.
+                              properties:
+                                lowerbound:
+                                  anyOf:
+                                  - type: integer
+                                  - type: string
+                                  description: |-
+                                    LowerBound is the smallest pod total Thoras sizes for, e.g. 1Gi. It
+                                    applies before there is a forecast.
+                                  pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
+                                  x-kubernetes-int-or-string: true
+                                upperbound:
+                                  anyOf:
+                                  - type: integer
+                                  - type: string
+                                  description: |-
+                                    UpperBound is the largest pod total Thoras sizes for. It is required, so a
+                                    noisy history cannot request more disk than a node offers.
+                                  pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
+                                  x-kubernetes-int-or-string: true
+                              required:
+                              - lowerbound
+                              - upperbound
                               type: object
                             exclude:
                               description: exclude lists container name patterns to
@@ -1252,8 +1317,41 @@ spec:
                                   type: string
                                 xmx_bounds:
                                   properties:
+                                    keep_limit:
+                                      description: |-
+                                        KeepLimit leaves the container's limit for this resource as it is on the
+                                        pod: Thoras never sets, raises or lowers it, including after an OOM kill,
+                                        and keeps the request at or below it. A container without a limit stays
+                                        unlimited. It cannot be combined with limit, and is not supported on
+                                        jvm_options.xmx_bounds.
+                                      type: boolean
                                     limit:
                                       properties:
+                                        max_original_ratio:
+                                          description: |-
+                                            MaxOriginalRatio caps the limit Thoras sets at this multiple of the
+                                            container's original limit, the one it had before Thoras first changed it
+                                            ("2" with a 2Gi original limit allows at most 4Gi), from 1 to 1000. The cap applies after
+                                            the ratio and before min, so min wins over it, as does an OOM limit floor.
+                                            It never lowers the limit below the request. A container with no original
+                                            limit, or whose original sizing is unknown, is not capped.
+                                            Not supported on jvm_options.xmx_bounds.
+                                          pattern: ^(\+)?(1000(\.0*)?|[1-9][0-9]{0,2}(\.[0-9]*)?)$
+                                          type: string
+                                          x-kubernetes-int-or-string: true
+                                        min:
+                                          anyOf:
+                                          - type: integer
+                                          - type: string
+                                          description: |-
+                                            Min is the lowest limit Thoras sets for this resource. It raises the
+                                            ratio-derived limit (ratio "2" with min "8Gi" gives a 1Gi request an 8Gi
+                                            limit) and never lowers a limit or changes the request. When "infer" finds
+                                            no ratio (the container lacks a request or a limit), it raises an existing
+                                            limit that is below it and leaves a container without a limit unlimited.
+                                            Not supported on jvm_options.xmx_bounds.
+                                          pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
+                                          x-kubernetes-int-or-string: true
                                         ratio:
                                           description: |-
                                             Ratio is either a positive numeric multiplier (e.g. "1.5") or the literal
@@ -1290,8 +1388,41 @@ spec:
                               type: object
                             memory:
                               properties:
+                                keep_limit:
+                                  description: |-
+                                    KeepLimit leaves the container's limit for this resource as it is on the
+                                    pod: Thoras never sets, raises or lowers it, including after an OOM kill,
+                                    and keeps the request at or below it. A container without a limit stays
+                                    unlimited. It cannot be combined with limit, and is not supported on
+                                    jvm_options.xmx_bounds.
+                                  type: boolean
                                 limit:
                                   properties:
+                                    max_original_ratio:
+                                      description: |-
+                                        MaxOriginalRatio caps the limit Thoras sets at this multiple of the
+                                        container's original limit, the one it had before Thoras first changed it
+                                        ("2" with a 2Gi original limit allows at most 4Gi), from 1 to 1000. The cap applies after
+                                        the ratio and before min, so min wins over it, as does an OOM limit floor.
+                                        It never lowers the limit below the request. A container with no original
+                                        limit, or whose original sizing is unknown, is not capped.
+                                        Not supported on jvm_options.xmx_bounds.
+                                      pattern: ^(\+)?(1000(\.0*)?|[1-9][0-9]{0,2}(\.[0-9]*)?)$
+                                      type: string
+                                      x-kubernetes-int-or-string: true
+                                    min:
+                                      anyOf:
+                                      - type: integer
+                                      - type: string
+                                      description: |-
+                                        Min is the lowest limit Thoras sets for this resource. It raises the
+                                        ratio-derived limit (ratio "2" with min "8Gi" gives a 1Gi request an 8Gi
+                                        limit) and never lowers a limit or changes the request. When "infer" finds
+                                        no ratio (the container lacks a request or a limit), it raises an existing
+                                        limit that is below it and leaves a container without a limit unlimited.
+                                        Not supported on jvm_options.xmx_bounds.
+                                      pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
+                                      x-kubernetes-int-or-string: true
                                     ratio:
                                       description: |-
                                         Ratio is either a positive numeric multiplier (e.g. "1.5") or the literal
@@ -1385,6 +1516,21 @@ spec:
                           allow_restart_on_memory_limit_decrease:
                             type: boolean
                           enabled:
+                            type: boolean
+                        type: object
+                      init_containers:
+                        description: |-
+                          InitContainers controls vertical scaling of init containers. When nil,
+                          usage is collected for native sidecars (restartPolicy: Always) only, and
+                          any init container with a recommendation is sized.
+                        properties:
+                          enabled:
+                            description: |-
+                              Enabled true sizes every init container that matches the vertical
+                              container config: ordinary ones, which run to completion before the
+                              pod's containers start, and native sidecars. False sizes none of them.
+                              Unset collects usage for native sidecars only, and the webhook applies a
+                              recommendation or OOM adjustment to any init container that has one.
                             type: boolean
                         type: object
                       mode:

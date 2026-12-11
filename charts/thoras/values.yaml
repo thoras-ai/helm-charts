@@ -58,6 +58,11 @@ featureFlags:
   # When enabled, the worker records Karpenter and Cluster Autoscaler events
   # for node pool insights. Grants the worker cluster-wide read access to Events.
   enableAutoscalerEventCollector: true
+  # When enabled, the worker reads per-container ephemeral-storage usage from
+  # each node's kubelet (/stats/summary on port 10250) into metric snapshots.
+  # Grants the worker cluster-wide get on nodes/stats and, with networkPolicy
+  # enabled, egress to the kubelet port. Off grants neither.
+  enableEphemeralStorageCollector: false
   # When enabled, AST scale mode may be configured via API
   enableUpdateScaleModeApi: false
   # When enabled, the API server serves container logs and the dashboard shows
@@ -703,6 +708,9 @@ thorasWorker:
   enableUnifiedAstUtilizationMonitor: true
   enableAnalysisEnqueuer: false
   analysisEnqueueInterval: "1h"
+  # Skip verifying kubelet serving certificates when reading ephemeral-storage
+  # usage. Only for clusters whose kubelets self-sign (minikube, kind).
+  kubeletInsecureTLS: false
   # Nightly AWS Cost Explorer collection. The pod reaches Cost Explorer with
   # whatever AWS credentials it picks up, so give it an IRSA role
   # (serviceAccount.annotations) or an EKS Pod Identity association before

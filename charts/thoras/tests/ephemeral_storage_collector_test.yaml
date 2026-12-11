@@ -1,0 +1,162 @@
+suite: EphemeralStorageCollector
+templates:
+  - worker/deployment.yaml
+  - worker/rbac.yaml
+  - worker/network-policy.yaml
+release:
+  namespace: thoras
+tests:
+  - it: is off by default with no kubelet grant or egress
+    set:
+      networkPolicy.enabled: true
+    asserts:
+      - template: worker/deployment.yaml
+        equal:
+          path: spec.template.spec.containers[0].env[?(@.name == 'SERVICE_ENABLE_EPHEMERAL_STORAGE_COLLECTOR')].value
+          value: "false"
+      - template: worker/deployment.yaml
+        equal:
+          path: spec.template.spec.containers[0].env[?(@.name == 'SERVICE_KUBELET_INSECURE_TLS')].value
+          value: "false"
+      - template: worker/rbac.yaml
+        notMatchRegexRaw:
+          pattern: nodes/(proxy|stats)
+      - template: worker/network-policy.yaml
+        notContains:
+          path: spec.egress
+          content:
+            ports:
+              - port: 10250
+                protocol: TCP
+
+  - it: turns the worker on with a cluster-wide kubelet stats ClusterRole when enabled
+    set:
+      featureFlags.enableEphemeralStorageCollector: true
+    asserts:
+      - template: worker/deployment.yaml
+        equal:
+          path: spec.template.spec.containers[0].env[?(@.name == 'SERVICE_ENABLE_EPHEMERAL_STORAGE_COLLECTOR')].value
+          value: "true"
+      - template: worker/rbac.yaml
+        containsDocument:
+          kind: ClusterRole
+          apiVersion: rbac.authorization.k8s.io/v1
+          name: thoras-worker-kubelet-stats
+          any: true
+      - template: worker/rbac.yaml
+        containsDocument:
+          kind: ClusterRoleBinding
+          apiVersion: rbac.authorization.k8s.io/v1
+          name: thoras-worker-kubelet-stats
+          any: true
+
+  - it: grants only get on nodes/stats, never nodes/proxy
+    template: worker/rbac.yaml
+    set:
+      featureFlags.enableEphemeralStorageCollector: true
+    asserts:
+      - notMatchRegexRaw:
+          pattern: nodes/proxy
+      - equal:
+          path: rules
+          value:
+            - apiGroups: [""]
+              resources: [nodes/stats]
+              verbs: [get]
+        documentSelector:
+          path: rules[?(@.resources[0] == 'nodes/stats')]
+      - equal:
+          path: metadata.name
+          value: thoras-worker-kubelet-stats
+        documentSelector:
+          path: rules[?(@.resources[0] == 'nodes/stats')]
+
+  - it: binds the worker ServiceAccount
+    template: worker/rbac.yaml
+    set:
+      featureFlags.enableEphemeralStorageCollector: true
+    documentSelector:
+      path: roleRef.name
+      value: thoras-worker-kubelet-stats
+    asserts:
+      - equal:
+          path: roleRef.kind
+          value: ClusterRole
+      - equal:
+          path: subjects
+          value:
+            - kind: ServiceAccount
+              name: thoras-worker
+              namespace: thoras
+
+  - it: stays cluster-wide when rbac.namespaces is set
+    template: worker/rbac.yaml
+    set:
+      featureFlags.enableEphemeralStorageCollector: true
+      rbac:
+        namespaces:
+          - thoras
+    asserts:
+      - containsDocument:
+          kind: ClusterRole
+          apiVersion: rbac.authorization.k8s.io/v1
+          name: thoras-worker-kubelet-stats
+          any: true
+
+  - it: falls back to off when the keys are missing from stored values
+    set:
+      featureFlags.enableEphemeralStorageCollector: null
+      thorasWorker.kubeletInsecureTLS: null
+    asserts:
+      - template: worker/deployment.yaml
+        equal:
+          path: spec.template.spec.containers[0].env[?(@.name == 'SERVICE_ENABLE_EPHEMERAL_STORAGE_COLLECTOR')].value
+          value: "false"
+      - template: worker/deployment.yaml
+        equal:
+          path: spec.template.spec.containers[0].env[?(@.name == 'SERVICE_KUBELET_INSECURE_TLS')].value
+          value: "false"
+      - template: worker/rbac.yaml
+        notMatchRegexRaw:
+          pattern: nodes/(proxy|stats)
+
+  - it: passes kubeletInsecureTLS to the worker
+    template: worker/deployment.yaml
+    set:
+      thorasWorker.kubeletInsecureTLS: true
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].env[?(@.name == 'SERVICE_KUBELET_INSECURE_TLS')].value
+          value: "true"
+
+  - it: opens the kubelet port in the kubernetes network policy when enabled
+    template: worker/network-policy.yaml
+    set:
+      featureFlags.enableEphemeralStorageCollector: true
+      networkPolicy.enabled: true
+      networkPolicy.flavor: kubernetes
+    asserts:
+      - contains:
+          path: spec.egress
+          content:
+            ports:
+              - port: 10250
+                protocol: TCP
+
+  - it: opens the kubelet port on nodes in the cilium network policy when enabled
+    template: worker/network-policy.yaml
+    set:
+      featureFlags.enableEphemeralStorageCollector: true
+      networkPolicy.enabled: true
+      networkPolicy.flavor: cilium
+    asserts:
+      - contains:
+          path: spec.egress
+          content:
+            toEntities:
+              - host
+              - remote-node
+            toPorts:
+              - ports:
+                  - port: "10250"
+                    protocol: TCP
