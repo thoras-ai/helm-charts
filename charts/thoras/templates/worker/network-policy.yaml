@@ -4,6 +4,7 @@
 {{- $costCollector := or $w.enableCostAndUsageCollector $w.enableHourlyCostCollector }}
 {{- $httpsEgress := or $costCollector (eq (include "thoras.cloudSyncActive" .) "true") }}
 {{- $podIdentity := or (and $costCollector (ne ($w.costExplorerMode | default "per-cluster") "console")) $w.enableCurIngestion }}
+{{- $kubeletStats := .Values.featureFlags.enableEphemeralStorageCollector }}
 {{- $httpsEgressCidrs := $w.httpsEgressCidrs }}
 {{- if kindIs "invalid" $httpsEgressCidrs }}
 {{- $httpsEgressCidrs = list "0.0.0.0/0" }}
@@ -59,6 +60,13 @@ spec:
     {{- end }}
     ports:
     - port: 443
+      protocol: TCP
+  {{- end }}
+  {{- if $kubeletStats }}
+  # Each node's kubelet, for ephemeral-storage usage. Node addresses aren't
+  # known here, so the rule names only the port.
+  - ports:
+    - port: 10250
       protocol: TCP
   {{- end }}
   {{- if $podIdentity }}
@@ -120,6 +128,16 @@ spec:
     toPorts:
     - ports:
       - port: "443"
+        protocol: TCP
+  {{- end }}
+  {{- if $kubeletStats }}
+  # Each node's kubelet, for ephemeral-storage usage.
+  - toEntities:
+    - host
+    - remote-node
+    toPorts:
+    - ports:
+      - port: "10250"
         protocol: TCP
   {{- end }}
   {{- if $podIdentity }}

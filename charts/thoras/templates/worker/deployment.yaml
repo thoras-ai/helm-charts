@@ -164,6 +164,10 @@ spec:
             value: {{ .Values.featureFlags.enableNodeDetailsCollector | ternary "true" "false" | quote}}
           - name: SERVICE_ENABLE_AUTOSCALER_EVENT_COLLECTOR
             value: {{ .Values.featureFlags.enableAutoscalerEventCollector | default false | ternary "true" "false" | quote }}
+          - name: SERVICE_ENABLE_EPHEMERAL_STORAGE_COLLECTOR
+            value: {{ .Values.featureFlags.enableEphemeralStorageCollector | default false | ternary "true" "false" | quote }}
+          - name: SERVICE_KUBELET_INSECURE_TLS
+            value: {{ .Values.thorasWorker.kubeletInsecureTLS | default false | ternary "true" "false" | quote }}
           - name: SERVICE_ENABLE_CHECK_DATABASE_HEALTH
             value: "true"
           - name: SERVICE_ENABLE_FORECAST_QUEUE_STATS
