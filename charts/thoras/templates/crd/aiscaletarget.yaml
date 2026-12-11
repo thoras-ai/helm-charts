@@ -1528,6 +1528,19 @@ spec:
                 x-kubernetes-list-map-keys:
                 - type
                 x-kubernetes-list-type: map
+              group:
+                description: Group is set on AIScaleTargets created by a ClusterAIScaleGrouping.
+                properties:
+                  lastPodSeen:
+                    description: LastPodSeen is when the group's controller last saw
+                      one of its pods.
+                    format: date-time
+                    type: string
+                  podsAdmitted:
+                    description: PodsAdmitted counts the pods admitted into the group.
+                    format: int64
+                    type: integer
+                type: object
               horizontalSuggestion:
                 properties:
                   adjustedReplicas:
