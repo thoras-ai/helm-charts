@@ -1,6 +1,7 @@
 ---
 thorasVersion: "4.137.0"
 cluster:
+  # Acme Ticketing Inc., our customer, sets this to their prod cluster name.
   name: ""
 
 imageCredentials:
