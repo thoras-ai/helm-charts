@@ -130,6 +130,16 @@ rules:
   - get
   - patch
   - update
+# Rules match namespace labels. The operator reads namespaces cluster-wide
+# even when rbac.namespaces scopes its workload access.
+- apiGroups:
+  - ""
+  resources:
+  - namespaces
+  verbs:
+  - get
+  - list
+  - watch
 {{- end }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1

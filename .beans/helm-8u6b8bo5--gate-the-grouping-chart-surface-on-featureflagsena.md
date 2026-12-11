@@ -32,6 +32,7 @@ The operator gains ClusterAIScaleGrouping rules: a group controller that creates
 - The ClusterAIScaleGrouping CRD and the AIScaleTarget `status.group` field always render, from `templates/crd/` like the other CRDs, so a rule can be applied before the flag is turned on.
 - The grouping validation webhook fails open (`failurePolicy: Ignore`, 3s) like the other Thoras webhooks. The pod mutating webhook is unchanged: grouping runs inside it and is a no-op while the flag is off.
 - Rule access stays a ClusterRole in both RBAC modes, as for the other thoras.ai resources (helm-aa4o0jqe). Pod reads come from the existing workload read rules, so `rbac.namespaces` limits which namespaces can be grouped.
+- With the flag on, the same ClusterRole grants get/list/watch on namespaces. Rules match namespace labels and the operator caches namespaces cluster-wide, which a namespaced Role cannot grant when `rbac.namespaces` is set.
 - Uninstall keeps the existing pre-delete hook. It stops the operator before its final AIScaleTarget sweep, which removes group ASTs a running group controller recreated during cleanup. Rules carry no finalizers and group ASTs set no `blockOwnerDeletion`, so Helm's removal of the CRD deletes the rules without blocking.
 
 ## Options considered

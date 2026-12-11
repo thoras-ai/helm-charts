@@ -99,6 +99,11 @@ tests:
           content:
             resources: [clusteraiscalegroupings/status]
           any: true
+      - notContains:
+          path: rules
+          content:
+            resources: [namespaces]
+          any: true
 
   - it: Should grant the operator read access to grouping rules and their status when enableGrouping is true
     template: operator/rbac.yaml
@@ -133,6 +138,12 @@ tests:
           content:
             apiGroups: [thoras.ai]
             resources: [clusteraiscalegroupings]
+            verbs: [get, list, watch]
+      - contains:
+          path: rules
+          content:
+            apiGroups: [""]
+            resources: [namespaces]
             verbs: [get, list, watch]
 
   - it: Should not validate grouping rules by default
