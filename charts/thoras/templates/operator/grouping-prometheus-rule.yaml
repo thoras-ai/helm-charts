@@ -1,15 +1,21 @@
 {{- $pr := .Values.prometheusRule | default dict }}
 {{- if and $pr.enabled .Values.featureFlags.enableGrouping }}
-{{- $t := $pr.grouping | default dict }}
-{{- $latency := $t.admissionLatencyP99Seconds | default 1 }}
-{{- $errorRatio := $t.admissionErrorRatio | default 0.01 }}
-{{- $ooms := $t.oomKillsPerHour | default 0 }}
-{{- $unschedulable := $t.unschedulablePods | default 0 }}
-{{- $capRatio := $t.capRatio | default 0.9 }}
-{{- $creates := $t.groupCreatesPerMinute | default 30 }}
-{{- $deletes := $t.groupDeletesPerMinute | default 30 }}
-{{- $retainedAge := $t.retainedRecommendationAgeSeconds | default 604800 }}
-{{- $alertLabels := $pr.alertLabels | default dict }}
+{{- $th := dict "admissionLatencyP99Seconds" 1 "admissionErrorRatio" 0.01 "oomKillsPerHour" 0 "unschedulablePods" 0 "capRatio" 0.9 "groupCreatesPerMinute" 30 "groupDeletesPerMinute" 30 "retainedRecommendationAgeSeconds" 604800 }}
+{{- range $k, $v := ($pr.grouping | default dict) }}
+{{- if not (kindIs "invalid" $v) }}
+{{- $_ := set $th $k $v }}
+{{- end }}
+{{- end }}
+{{- $latency := $th.admissionLatencyP99Seconds }}
+{{- $errorRatio := $th.admissionErrorRatio }}
+{{- $ooms := $th.oomKillsPerHour }}
+{{- $unschedulable := $th.unschedulablePods }}
+{{- $capRatio := $th.capRatio }}
+{{- $creates := $th.groupCreatesPerMinute }}
+{{- $deletes := $th.groupDeletesPerMinute }}
+{{- $retainedAge := $th.retainedRecommendationAgeSeconds }}
+{{- /* severity is set per alert; rule and reason tell alert instances apart. */}}
+{{- $alertLabels := omit ($pr.alertLabels | default dict) "severity" "rule" "reason" }}
 apiVersion: monitoring.coreos.com/v1
 kind: PrometheusRule
 metadata:
@@ -90,7 +96,7 @@ spec:
             summary: Grouping rule {{ "{{" }} $labels.rule {{ "}}" }} is near its maxGroups
             description: 'Rule {{ "{{" }} $labels.rule {{ "}}" }} owns {{ "{{" }} $value | humanizePercentage {{ "}}" }} of its spec.maxGroups. At the cap, pods of new groups are admitted unsized. Raise maxGroups if the group count is expected, or narrow the rule.'
         - alert: ThorasGroupingGlobalNearCap
-          expr: sum(thoras_group_asts) / max(thoras_group_asts_global_max > 0) > {{ $capRatio }}
+          expr: sum(max by (rule) (thoras_group_asts)) / max(thoras_group_asts_global_max > 0) > {{ $capRatio }}
           for: 15m
           labels:
             severity: warning
@@ -120,7 +126,7 @@ spec:
             {{- end }}
           annotations:
             summary: Grouping rule {{ "{{" }} $labels.rule {{ "}}" }} creates groups quickly
-            description: 'Rule {{ "{{" }} $labels.rule {{ "}}" }} has created {{ "{{" }} $value | printf "%.1f" {{ "}}" }} groups a minute for 25 minutes. A key with a per-run value (a job ID or commit SHA) creates one group per run. Suspend the rule and fix its key.'
+            description: 'Rule {{ "{{" }} $labels.rule {{ "}}" }} has created {{ "{{" }} $value | printf "%.1f" {{ "}}" }} groups a minute, averaged over 15 minutes, for 10 minutes. A key with a per-run value (a job ID or commit SHA) creates one group per run. Suspend the rule and fix its key.'
         - alert: ThorasGroupDeletionRateHigh
           expr: sum by (rule) (rate(thoras_group_asts_deleted_total[15m])) * 60 > {{ $deletes }}
           for: 10m
@@ -131,7 +137,7 @@ spec:
             {{- end }}
           annotations:
             summary: Grouping rule {{ "{{" }} $labels.rule {{ "}}" }} deletes groups quickly
-            description: 'Rule {{ "{{" }} $labels.rule {{ "}}" }} has deleted {{ "{{" }} $value | printf "%.1f" {{ "}}" }} groups a minute for 25 minutes. Groups are created and expire as fast as runs come and go; check the rule key and retention.'
+            description: 'Rule {{ "{{" }} $labels.rule {{ "}}" }} has deleted {{ "{{" }} $value | printf "%.1f" {{ "}}" }} groups a minute, averaged over 15 minutes, for 10 minutes. Groups are created and expire as fast as runs come and go; check the rule key and retention.'
         - alert: ThorasGroupRetainedRecommendationOld
           expr: histogram_quantile(0.95, sum by (rule, le) (rate(thoras_group_retained_recommendation_age_seconds_bucket[1h]))) > {{ $retainedAge }}
           labels:
@@ -141,5 +147,5 @@ spec:
             {{- end }}
           annotations:
             summary: Rule {{ "{{" }} $labels.rule {{ "}}" }} sizes pods from old retained recommendations
-            description: 'In the last hour, 5% of pods rule {{ "{{" }} $labels.rule {{ "}}" }} sized from a retained recommendation used one older than {{ "{{" }} $value | humanizeDuration {{ "}}" }}. Shorten the rule retention if those groups are no longer representative.'
+            description: 'The estimated p95 age of the retained recommendations rule {{ "{{" }} $labels.rule {{ "}}" }} sized pods from in the last hour is {{ "{{" }} $value | humanizeDuration {{ "}}" }}. Shorten the rule retention if those groups are no longer representative.'
 {{- end }}

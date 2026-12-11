@@ -181,3 +181,45 @@ tests:
     asserts:
       - hasDocuments:
           count: 0
+
+  - it: Should count each rule's groups once across operator replicas for the global cap
+    set:
+      featureFlags.enableGrouping: true
+      prometheusRule.enabled: true
+    asserts:
+      - equal:
+          path: spec.groups[0].rules[6].alert
+          value: ThorasGroupingGlobalNearCap
+      - matchRegex:
+          path: spec.groups[0].rules[6].expr
+          pattern: '^sum\(max by \(rule\) \(thoras_group_asts\)\)'
+
+  - it: Should keep a threshold set to 0
+    set:
+      featureFlags.enableGrouping: true
+      prometheusRule.enabled: true
+      prometheusRule.grouping.groupCreatesPerMinute: 0
+      prometheusRule.grouping.admissionErrorRatio: 0
+    asserts:
+      - matchRegex:
+          path: spec.groups[0].rules[8].expr
+          pattern: '\* 60 > 0$'
+      - matchRegex:
+          path: spec.groups[0].rules[1].expr
+          pattern: '> 0$'
+
+  - it: Should not let alertLabels replace severity or the labels that tell alerts apart
+    set:
+      featureFlags.enableGrouping: true
+      prometheusRule.enabled: true
+      prometheusRule.alertLabels:
+        severity: critical
+        rule: grouping
+        reason: x
+        team: platform
+    asserts:
+      - equal:
+          path: spec.groups[0].rules[3].labels
+          value:
+            severity: warning
+            team: platform

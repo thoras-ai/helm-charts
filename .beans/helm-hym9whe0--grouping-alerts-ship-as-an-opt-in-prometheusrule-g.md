@@ -30,6 +30,9 @@ No customer baseline exists yet. Defaults are the conservative starting points f
 - 90% of a rule's `maxGroups`, or of the operator-wide cap, for 15m; any pod unassigned for cap, rate limit, name conflict or over-long value.
 - More than 30 group creates or deletes a minute per rule (half the operator's default 60/min per-rule create limit), averaged over 15m, for 10m.
 - p95 age of retained recommendations used at admission > 7 days, severity `info` (the default 720h retention allows use up to 22.5 days).
+- A threshold set to 0 is kept, not replaced by its default.
+- The operator-wide cap alert counts each rule's groups once (`max by (rule)`), since every operator replica reports the gauge.
+- `prometheusRule.alertLabels` cannot set `severity`, `rule` or `reason`: each alert sets its severity, and `rule` and `reason` tell alert instances apart.
 
 ## Rejected
 - A generic `prometheusRule` gated only on its own toggle: would render rules for metrics that do not exist when grouping is off.

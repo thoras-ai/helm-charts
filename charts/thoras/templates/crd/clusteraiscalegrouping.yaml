@@ -821,6 +821,17 @@ spec:
                                     Overrides global forecast_buffer_percentage.
                                   type: string
                                   x-kubernetes-int-or-string: true
+                                history_window:
+                                  description: |-
+                                    HistoryWindow limits the history the forecast reads for this metric to
+                                    the most recent window, e.g. 48h. Unset reads all retained history
+                                    (14 days). Must be positive and at most 336h.
+                                  type: string
+                                  x-kubernetes-validations:
+                                  - message: history_window must be a positive duration
+                                      of at most 336h (14 days)
+                                    rule: duration(self) > duration('0s') && duration(self)
+                                      <= duration('336h')
                                 mode:
                                   description: Forecast mode for this metric. Overrides
                                     global model.mode.
@@ -866,6 +877,19 @@ spec:
                             - overshoot
                             - percentile
                             type: string
+                          percentile_min_samples:
+                            description: |-
+                              Minimum number of usage samples before percentile modes (overshoot,
+                              percentile) size from this AST's history. When set, the percentile is
+                              computed once a metric has this many samples, instead of after the
+                              model-training threshold (about 180 samples) with a recent-peak value
+                              before it. A container is sized only when every one of its
+                              percentile-mode metrics has reached it; until then it has no
+                              recommendation and stays unchanged. Unset keeps the model-training
+                              threshold. Trained modes ignore it.
+                            format: int32
+                            minimum: 2
+                            type: integer
                           percentile_value:
                             description: |-
                               Percentile value to use when mode is "percentile". Required when mode is "percentile", must not be set otherwise.
@@ -1056,6 +1080,17 @@ spec:
                                 global forecast_buffer_percentage.
                               type: string
                               x-kubernetes-int-or-string: true
+                            history_window:
+                              description: |-
+                                HistoryWindow limits the history the forecast reads for this metric to
+                                the most recent window, e.g. 48h. Unset reads all retained history
+                                (14 days). Must be positive and at most 336h.
+                              type: string
+                              x-kubernetes-validations:
+                              - message: history_window must be a positive duration
+                                  of at most 336h (14 days)
+                                rule: duration(self) > duration('0s') && duration(self)
+                                  <= duration('336h')
                             mode:
                               description: Forecast mode for this metric. Overrides
                                 global model.mode.
@@ -1101,6 +1136,19 @@ spec:
                         - overshoot
                         - percentile
                         type: string
+                      percentile_min_samples:
+                        description: |-
+                          Minimum number of usage samples before percentile modes (overshoot,
+                          percentile) size from this AST's history. When set, the percentile is
+                          computed once a metric has this many samples, instead of after the
+                          model-training threshold (about 180 samples) with a recent-peak value
+                          before it. A container is sized only when every one of its
+                          percentile-mode metrics has reached it; until then it has no
+                          recommendation and stays unchanged. Unset keeps the model-training
+                          threshold. Trained modes ignore it.
+                        format: int32
+                        minimum: 2
+                        type: integer
                       percentile_value:
                         description: |-
                           Percentile value to use when mode is "percentile". Required when mode is "percentile", must not be set otherwise.
@@ -1409,6 +1457,17 @@ spec:
                                     Overrides global forecast_buffer_percentage.
                                   type: string
                                   x-kubernetes-int-or-string: true
+                                history_window:
+                                  description: |-
+                                    HistoryWindow limits the history the forecast reads for this metric to
+                                    the most recent window, e.g. 48h. Unset reads all retained history
+                                    (14 days). Must be positive and at most 336h.
+                                  type: string
+                                  x-kubernetes-validations:
+                                  - message: history_window must be a positive duration
+                                      of at most 336h (14 days)
+                                    rule: duration(self) > duration('0s') && duration(self)
+                                      <= duration('336h')
                                 mode:
                                   description: Forecast mode for this metric. Overrides
                                     global model.mode.
@@ -1454,6 +1513,19 @@ spec:
                             - overshoot
                             - percentile
                             type: string
+                          percentile_min_samples:
+                            description: |-
+                              Minimum number of usage samples before percentile modes (overshoot,
+                              percentile) size from this AST's history. When set, the percentile is
+                              computed once a metric has this many samples, instead of after the
+                              model-training threshold (about 180 samples) with a recent-peak value
+                              before it. A container is sized only when every one of its
+                              percentile-mode metrics has reached it; until then it has no
+                              recommendation and stays unchanged. Unset keeps the model-training
+                              threshold. Trained modes ignore it.
+                            format: int32
+                            minimum: 2
+                            type: integer
                           percentile_value:
                             description: |-
                               Percentile value to use when mode is "percentile". Required when mode is "percentile", must not be set otherwise.
@@ -1500,6 +1572,13 @@ spec:
                               resets on each new OOM. When nil, defaults to max(forecast_interval, 1h).
                             type: string
                         type: object
+                      safety_buffer:
+                        description: |-
+                          SafetyBuffer multiplies each vertical request recommendation by a fixed
+                          1.1, on top of forecast_buffer_percentage. Defaults to true. Set it to
+                          false to size requests at the forecast plus forecast_buffer_percentage
+                          only.
+                        type: boolean
                       scaling_behavior:
                         description: Rules for how large a proposed scale event must
                           be before triggering
