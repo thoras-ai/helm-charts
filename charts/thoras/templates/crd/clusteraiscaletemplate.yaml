@@ -1164,10 +1164,10 @@ spec:
                                       x-kubernetes-int-or-string: true
                                     ratio:
                                       description: |-
-                                        Ratio is either a positive numeric multiplier (e.g. "1.5") or the literal
-                                        "infer", which preserves the deployment template's request:limit ratio as
-                                        requests change.
-                                      pattern: ^(infer|(\+)?([0-9]+(\.[0-9]*)?|\.[0-9]+))$
+                                        Ratio is either a positive numeric multiplier of at most 100 (e.g. "1.5")
+                                        or the literal "infer", which preserves the deployment template's
+                                        request:limit ratio as requests change.
+                                      pattern: ^(infer|(\+)?(100(\.0*)?|[0-9]{1,2}(\.[0-9]*)?|\.[0-9]+))$
                                       type: string
                                       x-kubernetes-int-or-string: true
                                   required:
@@ -1295,10 +1295,10 @@ spec:
                                           x-kubernetes-int-or-string: true
                                         ratio:
                                           description: |-
-                                            Ratio is either a positive numeric multiplier (e.g. "1.5") or the literal
-                                            "infer", which preserves the deployment template's request:limit ratio as
-                                            requests change.
-                                          pattern: ^(infer|(\+)?([0-9]+(\.[0-9]*)?|\.[0-9]+))$
+                                            Ratio is either a positive numeric multiplier of at most 100 (e.g. "1.5")
+                                            or the literal "infer", which preserves the deployment template's
+                                            request:limit ratio as requests change.
+                                          pattern: ^(infer|(\+)?(100(\.0*)?|[0-9]{1,2}(\.[0-9]*)?|\.[0-9]+))$
                                           type: string
                                           x-kubernetes-int-or-string: true
                                       required:
@@ -1366,10 +1366,10 @@ spec:
                                       x-kubernetes-int-or-string: true
                                     ratio:
                                       description: |-
-                                        Ratio is either a positive numeric multiplier (e.g. "1.5") or the literal
-                                        "infer", which preserves the deployment template's request:limit ratio as
-                                        requests change.
-                                      pattern: ^(infer|(\+)?([0-9]+(\.[0-9]*)?|\.[0-9]+))$
+                                        Ratio is either a positive numeric multiplier of at most 100 (e.g. "1.5")
+                                        or the literal "infer", which preserves the deployment template's
+                                        request:limit ratio as requests change.
+                                      pattern: ^(infer|(\+)?(100(\.0*)?|[0-9]{1,2}(\.[0-9]*)?|\.[0-9]+))$
                                       type: string
                                       x-kubernetes-int-or-string: true
                                   required:

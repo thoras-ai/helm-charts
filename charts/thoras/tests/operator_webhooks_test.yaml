@@ -48,3 +48,28 @@ tests:
       - equal:
           path: webhooks[1].reinvocationPolicy
           value: IfNeeded
+
+  - it: Should validate DaemonSetAutoscalers, failing open, in webhook-scoped namespaces
+    template: operator/webhooks.yaml
+    documentSelector: {path: kind, value: ValidatingWebhookConfiguration}
+    asserts:
+      - equal:
+          path: webhooks[2].name
+          value: dsa-validation.thoras.ai
+      - equal:
+          path: webhooks[2].failurePolicy
+          value: Ignore
+      - equal:
+          path: webhooks[2].rules
+          value:
+            - apiGroups: [thoras.ai]
+              apiVersions: [v1]
+              operations: [CREATE, UPDATE]
+              resources: [daemonsetautoscalers]
+              scope: Namespaced
+      - equal:
+          path: webhooks[2].clientConfig.service.path
+          value: /validate-thoras-ai-v1-daemonsetautoscaler
+      - contains:
+          path: webhooks[2].namespaceSelector.matchExpressions[?(@.key == 'kubernetes.io/metadata.name')].values
+          content: kube-system
