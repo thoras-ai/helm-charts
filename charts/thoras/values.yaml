@@ -1255,6 +1255,34 @@ serviceMonitor:
   # Additional labels to add to all ServiceMonitors (e.g. for Prometheus discovery)
   additionalLabels: {}
 
+# Create a PrometheusRule (Prometheus Operator) with alerts for grouping rules.
+# Renders only when featureFlags.enableGrouping is also true.
+prometheusRule:
+  enabled: false
+  # Additional labels on the PrometheusRule (e.g. for Prometheus ruleSelector)
+  additionalLabels: {}
+  # Labels added to every alert (e.g. for Alertmanager routing)
+  alertLabels: {}
+  # Alert thresholds. The defaults suit a first rule in recommendation mode;
+  # tighten them per rollout stage.
+  grouping:
+    # p99 pod admission latency, in seconds
+    admissionLatencyP99Seconds: 1
+    # Share of pod admissions that time out or fail with an error
+    admissionErrorRatio: 0.01
+    # Grouped pods OOM killed per rule in the last hour
+    oomKillsPerHour: 0
+    # Grouped pods Pending and unschedulable per rule, for 5 minutes
+    unschedulablePods: 0
+    # Groups owned as a share of the rule's maxGroups, and of the operator-wide cap
+    capRatio: 0.9
+    # Groups created per minute per rule
+    groupCreatesPerMinute: 30
+    # Groups deleted per minute per rule
+    groupDeletesPerMinute: 30
+    # p95 age, in seconds, of retained recommendations used to size pods
+    retainedRecommendationAgeSeconds: 604800
+
 # Global pod annotations applied to all deployments (component podAnnotations override these)
 podAnnotations: {}
 

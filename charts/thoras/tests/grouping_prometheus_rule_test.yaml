@@ -1,0 +1,183 @@
+suite: Grouping PrometheusRule
+templates:
+  - operator/grouping-prometheus-rule.yaml
+tests:
+  - it: Should render nothing by default
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: Should render nothing when only prometheusRule is enabled
+    set:
+      prometheusRule.enabled: true
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: Should render nothing when only grouping is enabled
+    set:
+      featureFlags.enableGrouping: true
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: Should render one PrometheusRule with every grouping alert when both are enabled
+    set:
+      featureFlags.enableGrouping: true
+      prometheusRule.enabled: true
+    release:
+      namespace: thoras
+    asserts:
+      - hasDocuments:
+          count: 1
+      - isKind:
+          of: PrometheusRule
+      - isAPIVersion:
+          of: monitoring.coreos.com/v1
+      - equal:
+          path: metadata.name
+          value: thoras-grouping
+      - equal:
+          path: metadata.namespace
+          value: thoras
+      - equal:
+          path: spec.groups[0].name
+          value: thoras-grouping
+      - lengthEqual:
+          path: spec.groups[0].rules
+          count: 11
+      - equal:
+          path: spec.groups[0].rules[0].alert
+          value: ThorasAdmissionLatencyHigh
+      - equal:
+          path: spec.groups[0].rules[1].alert
+          value: ThorasAdmissionErrors
+      - equal:
+          path: spec.groups[0].rules[2].alert
+          value: ThorasGroupingEvaluationErrors
+      - equal:
+          path: spec.groups[0].rules[3].alert
+          value: ThorasGroupedPodsOOMKilled
+      - equal:
+          path: spec.groups[0].rules[4].alert
+          value: ThorasGroupedPodsUnschedulable
+      - equal:
+          path: spec.groups[0].rules[5].alert
+          value: ThorasGroupingRuleNearCap
+      - equal:
+          path: spec.groups[0].rules[6].alert
+          value: ThorasGroupingGlobalNearCap
+      - equal:
+          path: spec.groups[0].rules[7].alert
+          value: ThorasGroupingPodsUnassigned
+      - equal:
+          path: spec.groups[0].rules[8].alert
+          value: ThorasGroupCreationRateHigh
+      - equal:
+          path: spec.groups[0].rules[9].alert
+          value: ThorasGroupDeletionRateHigh
+      - equal:
+          path: spec.groups[0].rules[10].alert
+          value: ThorasGroupRetainedRecommendationOld
+
+  - it: Should use the default thresholds
+    set:
+      featureFlags.enableGrouping: true
+      prometheusRule.enabled: true
+    asserts:
+      - matchRegex:
+          path: spec.groups[0].rules[0].expr
+          pattern: '\) > 1$'
+      - matchRegex:
+          path: spec.groups[0].rules[1].expr
+          pattern: '\) > 0.01$'
+      - matchRegex:
+          path: spec.groups[0].rules[3].expr
+          pattern: '\[1h\]\)\) > 0$'
+      - matchRegex:
+          path: spec.groups[0].rules[4].expr
+          pattern: '\) > 0$'
+      - matchRegex:
+          path: spec.groups[0].rules[5].expr
+          pattern: '> 0.9$'
+      - matchRegex:
+          path: spec.groups[0].rules[8].expr
+          pattern: '\* 60 > 30$'
+      - matchRegex:
+          path: spec.groups[0].rules[9].expr
+          pattern: '\* 60 > 30$'
+      - matchRegex:
+          path: spec.groups[0].rules[10].expr
+          pattern: '\) > 604800$'
+
+  - it: Should put set thresholds into the expressions
+    set:
+      featureFlags.enableGrouping: true
+      prometheusRule.enabled: true
+      prometheusRule.grouping:
+        admissionLatencyP99Seconds: 0.25
+        admissionErrorRatio: 0.002
+        oomKillsPerHour: 3
+        unschedulablePods: 2
+        capRatio: 0.75
+        groupCreatesPerMinute: 10
+        groupDeletesPerMinute: 12
+        retainedRecommendationAgeSeconds: 86400
+    asserts:
+      - matchRegex:
+          path: spec.groups[0].rules[0].expr
+          pattern: '\) > 0.25$'
+      - matchRegex:
+          path: spec.groups[0].rules[1].expr
+          pattern: '\) > 0.002$'
+      - matchRegex:
+          path: spec.groups[0].rules[3].expr
+          pattern: '\[1h\]\)\) > 3$'
+      - matchRegex:
+          path: spec.groups[0].rules[4].expr
+          pattern: '\) > 2$'
+      - matchRegex:
+          path: spec.groups[0].rules[5].expr
+          pattern: '> 0.75$'
+      - matchRegex:
+          path: spec.groups[0].rules[6].expr
+          pattern: '> 0.75$'
+      - matchRegex:
+          path: spec.groups[0].rules[8].expr
+          pattern: '\* 60 > 10$'
+      - matchRegex:
+          path: spec.groups[0].rules[9].expr
+          pattern: '\* 60 > 12$'
+      - matchRegex:
+          path: spec.groups[0].rules[10].expr
+          pattern: '\) > 86400$'
+
+  - it: Should add additionalLabels to the PrometheusRule and alertLabels to every alert
+    set:
+      featureFlags.enableGrouping: true
+      prometheusRule.enabled: true
+      prometheusRule.additionalLabels:
+        release: kube-prometheus-stack
+      prometheusRule.alertLabels:
+        team: platform
+    asserts:
+      - equal:
+          path: metadata.labels.release
+          value: kube-prometheus-stack
+      - equal:
+          path: spec.groups[0].rules[0].labels.team
+          value: platform
+      - equal:
+          path: spec.groups[0].rules[10].labels.team
+          value: platform
+      - equal:
+          path: spec.groups[0].rules[0].labels.severity
+          value: warning
+
+  - it: Should render with defaults when the prometheusRule block is missing from stored values
+    set:
+      featureFlags.enableGrouping: true
+      prometheusRule: null
+    asserts:
+      - hasDocuments:
+          count: 0

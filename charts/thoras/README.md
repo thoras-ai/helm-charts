@@ -963,6 +963,22 @@ The following flags are considered temporary and gate access to specific behavio
 | featureFlags.enableCostAlerts                  | Boolean | false   | If true, the worker checks cost alert rules hourly and posts to `slackWebhookUrl` when a day, week or month's cost goes above a rule's threshold, and the dashboard shows an Alerts tab for managing the rules. Rules on estimated cost work on any install. Rules on billed cost need the `billed_cost` dashboard extra: on the whole cluster they also need `thorasWorker.enableCostAndUsageCollector`, and with a scope they read the `thorasWorker.enableCurIngestion` report once it has found the cluster's pods, and need the collector only until then |
 | featureFlags.enableNodeRecommendationsPreview | Boolean | false   | Preview. If true, the worker stores dead and long-idle nodes as node consolidation recommendations, the API server serves them, and the dashboard shows a Recommendations tab. Cards need the worker to watch all namespaces |
 
+### Prometheus Rules
+
+| Key                                                      | Type    | Default | Description                                                                                                                                          |
+| -------------------------------------------------------- | ------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| prometheusRule.enabled                                   | Boolean | false   | If true and `featureFlags.enableGrouping` is true, renders the `thoras-grouping` PrometheusRule (Prometheus Operator) with alerts for grouping rules |
+| prometheusRule.additionalLabels                          | Object  | {}      | Labels added to the PrometheusRule, e.g. to match your Prometheus `ruleSelector`                                                                     |
+| prometheusRule.alertLabels                               | Object  | {}      | Labels added to every alert, e.g. for Alertmanager routing                                                                                           |
+| prometheusRule.grouping.admissionLatencyP99Seconds       | Number  | 1       | Alert when the pod webhook's p99 admission latency stays above this many seconds for 10 minutes                                                      |
+| prometheusRule.grouping.admissionErrorRatio              | Number  | 0.01    | Alert when this share of pod admissions times out or fails with an error for 10 minutes                                                              |
+| prometheusRule.grouping.oomKillsPerHour                  | Number  | 0       | Alert when more grouped pods than this are OOM killed in an hour, per rule                                                                           |
+| prometheusRule.grouping.unschedulablePods                | Number  | 0       | Alert when more grouped pods than this are Pending and unschedulable for 5 minutes, per rule                                                         |
+| prometheusRule.grouping.capRatio                         | Number  | 0.9     | Alert when a rule owns more than this share of its `maxGroups`, or all rules more than this share of the operator-wide cap, for 15 minutes           |
+| prometheusRule.grouping.groupCreatesPerMinute            | Number  | 30      | Alert when a rule creates more groups a minute than this, averaged over 15 minutes, for 10 minutes                                                   |
+| prometheusRule.grouping.groupDeletesPerMinute            | Number  | 30      | Alert when a rule deletes more groups a minute than this, averaged over 15 minutes, for 10 minutes                                                   |
+| prometheusRule.grouping.retainedRecommendationAgeSeconds | Number  | 604800  | Alert (severity `info`) when the p95 age of retained recommendations used to size a rule's pods in the last hour is above this many seconds          |
+
 ### NetworkPolicy
 
 | Key                          | Type     | Default     | Description                                                                                                                                                                  |
