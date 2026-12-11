@@ -1,0 +1,151 @@
+{{- $pr := .Values.prometheusRule | default dict }}
+{{- if and $pr.enabled .Values.featureFlags.enableGrouping }}
+{{- $th := dict "admissionLatencyP99Seconds" 1 "admissionErrorRatio" 0.01 "oomKillsPerHour" 0 "unschedulablePods" 0 "capRatio" 0.9 "groupCreatesPerMinute" 30 "groupDeletesPerMinute" 30 "retainedRecommendationAgeSeconds" 604800 }}
+{{- range $k, $v := ($pr.grouping | default dict) }}
+{{- if not (kindIs "invalid" $v) }}
+{{- $_ := set $th $k $v }}
+{{- end }}
+{{- end }}
+{{- $latency := $th.admissionLatencyP99Seconds }}
+{{- $errorRatio := $th.admissionErrorRatio }}
+{{- $ooms := $th.oomKillsPerHour }}
+{{- $unschedulable := $th.unschedulablePods }}
+{{- $capRatio := $th.capRatio }}
+{{- $creates := $th.groupCreatesPerMinute }}
+{{- $deletes := $th.groupDeletesPerMinute }}
+{{- $retainedAge := $th.retainedRecommendationAgeSeconds }}
+{{- /* severity is set per alert; rule and reason tell alert instances apart. */}}
+{{- $alertLabels := omit ($pr.alertLabels | default dict) "severity" "rule" "reason" }}
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: thoras-grouping
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "thoras.resourceLabels" (dict "root" . "component" .Values.thorasOperator.labels) | nindent 4 }}
+    {{- with $pr.additionalLabels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  groups:
+    - name: thoras-grouping
+      rules:
+        - alert: ThorasAdmissionLatencyHigh
+          expr: histogram_quantile(0.99, sum by (le) (rate(thoras_admission_mutation_duration_seconds_bucket{webhook="mutate_pod"}[5m]))) > {{ $latency }}
+          for: 10m
+          labels:
+            severity: warning
+            {{- with $alertLabels }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          annotations:
+            summary: Thoras pod admission p99 latency is above {{ $latency }}s
+            description: The p99 time the Thoras pod webhook takes to admit a pod has been above {{ $latency }}s for 10 minutes. The API server admits pods unchanged after 3s. Suspend the newest grouping rule (spec.suspend true); if latency stays high, set featureFlags.enableGrouping to false.
+        - alert: ThorasAdmissionErrors
+          expr: (sum(rate(thoras_admission_mutations_total{webhook="mutate_pod",result="timeout"}[5m]) or rate(thoras_admission_mutations_total{webhook="mutate_pod",result="failed",reason="error"}[5m])) / sum(rate(thoras_admission_mutations_total{webhook="mutate_pod"}[5m]))) > {{ $errorRatio }}
+          for: 10m
+          labels:
+            severity: warning
+            {{- with $alertLabels }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          annotations:
+            summary: Thoras pod admission errors are above {{ $errorRatio }} of admissions
+            description: More than {{ $errorRatio }} of pods admitted by the Thoras pod webhook timed out or failed with an error for 10 minutes. Those pods were admitted unchanged. Check the operator logs; suspend the newest grouping rule if the errors started with it.
+        - alert: ThorasGroupingEvaluationErrors
+          expr: sum(rate(thoras_admission_group_resolutions_total{result=~"error|budget_exceeded"}[5m])) > 0
+          for: 10m
+          labels:
+            severity: warning
+            {{- with $alertLabels }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          annotations:
+            summary: Grouping rule evaluation is failing at admission
+            description: For 10 minutes, grouping rule evaluation failed or ran past its 50ms budget for some pods; those pods were admitted without a group. Suspend the rule with the newest or most complex regex.
+        - alert: ThorasGroupedPodsOOMKilled
+          expr: sum by (rule) (increase(thoras_group_pods_oom_killed_total[1h])) > {{ $ooms }}
+          labels:
+            severity: warning
+            {{- with $alertLabels }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          annotations:
+            summary: Pods grouped by rule {{ "{{" }} $labels.rule {{ "}}" }} were OOM killed
+            description: '{{ "{{" }} $value | printf "%.0f" {{ "}}" }} pods grouped by rule {{ "{{" }} $labels.rule {{ "}}" }} had a container OOM killed in the last hour. If the rule is in autonomous mode, set its spec.template.vertical.mode to recommendation.'
+        - alert: ThorasGroupedPodsUnschedulable
+          expr: max by (rule) (thoras_group_pods_unschedulable) > {{ $unschedulable }}
+          for: 5m
+          labels:
+            severity: warning
+            {{- with $alertLabels }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          annotations:
+            summary: Pods grouped by rule {{ "{{" }} $labels.rule {{ "}}" }} cannot be scheduled
+            description: '{{ "{{" }} $value | printf "%.0f" {{ "}}" }} pods grouped by rule {{ "{{" }} $labels.rule {{ "}}" }} have been Pending and unschedulable for 5 minutes. If the rule is in autonomous mode, set its spec.template.vertical.mode to recommendation.'
+        - alert: ThorasGroupingRuleNearCap
+          expr: thoras_group_asts / thoras_group_asts_max > {{ $capRatio }}
+          for: 15m
+          labels:
+            severity: warning
+            {{- with $alertLabels }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          annotations:
+            summary: Grouping rule {{ "{{" }} $labels.rule {{ "}}" }} is near its maxGroups
+            description: 'Rule {{ "{{" }} $labels.rule {{ "}}" }} owns {{ "{{" }} $value | humanizePercentage {{ "}}" }} of its spec.maxGroups. At the cap, pods of new groups are admitted unsized. Raise maxGroups if the group count is expected, or narrow the rule.'
+        - alert: ThorasGroupingGlobalNearCap
+          expr: sum(max by (rule) (thoras_group_asts)) / max(thoras_group_asts_global_max > 0) > {{ $capRatio }}
+          for: 15m
+          labels:
+            severity: warning
+            {{- with $alertLabels }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          annotations:
+            summary: Grouping rules are near the operator-wide group cap
+            description: 'All grouping rules together own {{ "{{" }} $value | humanizePercentage {{ "}}" }} of the operator-wide group cap. At the cap, no rule creates a new group.'
+        - alert: ThorasGroupingPodsUnassigned
+          expr: sum by (rule, reason) (increase(thoras_group_pods_unassigned_total{reason!="overlap_lost"}[15m])) > 0
+          labels:
+            severity: warning
+            {{- with $alertLabels }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          annotations:
+            summary: Rule {{ "{{" }} $labels.rule {{ "}}" }} matched pods it did not group ({{ "{{" }} $labels.reason {{ "}}" }})
+            description: 'Rule {{ "{{" }} $labels.rule {{ "}}" }} matched {{ "{{" }} $value | printf "%.0f" {{ "}}" }} pods in the last 15 minutes that it did not group, reason {{ "{{" }} $labels.reason {{ "}}" }}. They were admitted unsized.'
+        - alert: ThorasGroupCreationRateHigh
+          expr: sum by (rule) (rate(thoras_group_asts_created_total[15m])) * 60 > {{ $creates }}
+          for: 10m
+          labels:
+            severity: warning
+            {{- with $alertLabels }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          annotations:
+            summary: Grouping rule {{ "{{" }} $labels.rule {{ "}}" }} creates groups quickly
+            description: 'Rule {{ "{{" }} $labels.rule {{ "}}" }} has created {{ "{{" }} $value | printf "%.1f" {{ "}}" }} groups a minute, averaged over 15 minutes, for 10 minutes. A key with a per-run value (a job ID or commit SHA) creates one group per run. Suspend the rule and fix its key.'
+        - alert: ThorasGroupDeletionRateHigh
+          expr: sum by (rule) (rate(thoras_group_asts_deleted_total[15m])) * 60 > {{ $deletes }}
+          for: 10m
+          labels:
+            severity: warning
+            {{- with $alertLabels }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          annotations:
+            summary: Grouping rule {{ "{{" }} $labels.rule {{ "}}" }} deletes groups quickly
+            description: 'Rule {{ "{{" }} $labels.rule {{ "}}" }} has deleted {{ "{{" }} $value | printf "%.1f" {{ "}}" }} groups a minute, averaged over 15 minutes, for 10 minutes. Groups are created and expire as fast as runs come and go; check the rule key and retention.'
+        - alert: ThorasGroupRetainedRecommendationOld
+          expr: histogram_quantile(0.95, sum by (rule, le) (rate(thoras_group_retained_recommendation_age_seconds_bucket[1h]))) > {{ $retainedAge }}
+          labels:
+            severity: info
+            {{- with $alertLabels }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          annotations:
+            summary: Rule {{ "{{" }} $labels.rule {{ "}}" }} sizes pods from old retained recommendations
+            description: 'The estimated p95 age of the retained recommendations rule {{ "{{" }} $labels.rule {{ "}}" }} sized pods from in the last hour is {{ "{{" }} $value | humanizeDuration {{ "}}" }}. Shorten the rule retention if those groups are no longer representative.'
+{{- end }}

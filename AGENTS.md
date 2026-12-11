@@ -67,7 +67,7 @@ helm unittest ./charts/thoras-console --chart-tests-path ./charts/thoras-console
   credentials, migrates pre-5.0 Secrets, drives ordered rollouts), MCP server
   (`mcp/`), optional monitor.
 - CRDs in `templates/crd/`: AIScaleTarget, ClusterAIScaleTemplate,
-  DaemonSetAutoscaler. They are copied from platform after its
+  ClusterAIScaleGrouping, DaemonSetAutoscaler. They are copied from platform after its
   `make update-crd`.
 - `_config-data.tpl` holds shared ConfigMap payloads, including the
   dashboard's nginx allowlist of `/v1/…` routes. A new API route the dashboard

@@ -113,6 +113,34 @@ rules:
   - 'daemonsetautoscalers/status'
   verbs:
   - '*'
+{{- if .Values.featureFlags.enableGrouping }}
+- apiGroups:
+  - thoras.ai
+  resources:
+  - clusteraiscalegroupings
+  verbs:
+  - get
+  - list
+  - watch
+- apiGroups:
+  - thoras.ai
+  resources:
+  - clusteraiscalegroupings/status
+  verbs:
+  - get
+  - patch
+  - update
+# Rules match namespace labels. The operator reads namespaces cluster-wide
+# even when rbac.namespaces scopes its workload access.
+- apiGroups:
+  - ""
+  resources:
+  - namespaces
+  verbs:
+  - get
+  - list
+  - watch
+{{- end }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
