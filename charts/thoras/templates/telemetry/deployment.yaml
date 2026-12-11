@@ -1,0 +1,139 @@
+{{- if include "thoras.telemetryEnabled" . }}
+{{- $t := .Values.telemetry }}
+{{- $image := $t.image | default dict }}
+{{- $token := include "thoras.secretRef" (dict "root" . "name" "telemetry-token") | fromYaml }}
+{{- $proxy := include "thoras.telemetryProxy" . }}
+{{- $noProxy := coalesce $t.noProxy (.Values.proxy | default dict).noProxy }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: thoras-telemetry
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "thoras.resourceLabels" (dict "root" . "component" $t.labels) | nindent 4 }}
+spec:
+  # One forwarder per cluster: services push to it, so its footprint does not
+  # grow with node count.
+  replicas: 1
+  selector:
+    matchLabels:
+      app: thoras-telemetry
+  template:
+    metadata:
+      labels:
+        app: thoras-telemetry
+        {{- with include "thoras.componentLabels" (dict "root" $ "component" $t.labels) }}
+        {{- . | trim | nindent 8 }}
+        {{- end }}
+      annotations:
+        checksum/config: {{ include "thoras.telemetryFluentBitConfig" . | sha256sum }}
+        {{- with include "thoras.podAnnotations" (dict "root" $ "component" $t.podAnnotations) }}
+        {{- . | trim | nindent 8 }}
+        {{- end }}
+    spec:
+      serviceAccountName: thoras-telemetry
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534 # user: nobody
+        runAsGroup: 65534
+        fsGroup: 65534
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+      - name: fluent-bit
+        image: "{{ $image.repository | default "cr.fluentbit.io/fluent/fluent-bit" }}:{{ $image.tag | default "5.2.1" }}"
+        imagePullPolicy: "{{ .Values.imagePullPolicy }}"
+        command: ["/fluent-bit/bin/fluent-bit"]
+        args: ["-c", "/fluent-bit/etc/telemetry/fluent-bit.yaml"]
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop: [ALL]
+        env:
+          - name: TELEMETRY_TOKEN
+            valueFrom:
+              secretKeyRef:
+                name: {{ $token.name }}
+                key: {{ $token.key }}
+          {{- with $proxy }}
+          - name: HTTP_PROXY
+            value: {{ . | quote }}
+          {{- end }}
+          {{- with $noProxy }}
+          - name: NO_PROXY
+            value: {{ . | quote }}
+          {{- end }}
+          {{- /* The global env only, not thoras.globalEnv: its proxy entries set
+                 HTTPS_PROXY, which Fluent Bit ignores. */}}
+          {{- with .Values.env }}
+          {{- toYaml . | nindent 10 }}
+          {{- end }}
+        ports:
+        - name: http
+          containerPort: {{ $t.containerPort | default 9880 }}
+          protocol: TCP
+        # The input's own health endpoint: it reports the listener, not the
+        # gateway, so a gateway outage never restarts the pod or drops its buffer.
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: http
+          periodSeconds: 10
+          failureThreshold: 3
+          timeoutSeconds: 2
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: http
+          periodSeconds: 30
+          failureThreshold: 3
+          timeoutSeconds: 2
+        {{- /* Defaults here too: a --reuse-values upgrade can store no resources. */}}
+        {{- $resources := $t.resources | default (dict "requests" (dict "cpu" "10m" "memory" "32Mi") "limits" (dict "memory" "128Mi")) }}
+        resources: {{ toYaml $resources | nindent 10 }}
+        volumeMounts:
+        - name: config
+          mountPath: /fluent-bit/etc/telemetry
+          readOnly: true
+        - name: buffer
+          mountPath: /buffer
+      volumes:
+      - name: config
+        configMap:
+          name: thoras-telemetry
+      # Twice the queue cap: the kubelet evicts a pod whose emptyDir passes its
+      # sizeLimit, and Fluent Bit's chunk files carry some overhead.
+      - name: buffer
+        emptyDir:
+          sizeLimit: {{ printf "%dMi" (mul 2 (int ($t.bufferSizeMB | default 128))) }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- if $t.useGlobalAffinity }}
+        {{- $globalAffinity := .Values.affinity | default dict | deepCopy }}
+        {{- $componentAffinity := $t.affinity | default dict | deepCopy }}
+        {{- $mergedAffinity := mustMerge dict $globalAffinity $componentAffinity }}
+        {{- with $mergedAffinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      {{- else }}
+        {{- with $t.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      {{- end }}
+      {{- /* Not the global class: the forwarder must never preempt workloads. */}}
+      {{- with $t.priorityClassName }}
+      priorityClassName: {{ . }}
+      {{- end }}
+      {{- include "thoras.topologySpreadConstraints" (dict "root" . "component" $t.topologySpreadConstraints) | nindent 6 }}
+{{- end }}

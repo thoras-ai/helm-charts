@@ -94,6 +94,44 @@ tests:
     asserts:
       - notFailedTemplate: {}
 
+  - it: All templates render when the telemetry block is missing from stored values
+    set:
+      telemetry: null
+    asserts:
+      - notFailedTemplate: {}
+
+  # `--reuse-values --set telemetry.enabled=true ...` on a release that predates
+  # the block stores only the keys that were set.
+  - it: All templates render when telemetry is turned on with only its required keys stored
+    set:
+      networkPolicy.enabled: true
+      telemetry:
+        enabled: true
+        endpoint: https://telemetry.example.com/v1/ingest
+        token: hunter2
+        existingSecret: null
+        proxy: null
+        noProxy: null
+        image: null
+        bufferSizeMB: null
+        retryLimit: null
+        listen: null
+        containerPort: null
+        port: null
+        logLevel: null
+        podAnnotations: null
+        labels: null
+        resources: null
+        useGlobalAffinity: null
+        affinity: null
+        priorityClassName: null
+        topologySpreadConstraints: null
+        egressCidrs: null
+        extraEgressRules: null
+        extraIngressRules: null
+    asserts:
+      - notFailedTemplate: {}
+
   - it: All templates render when the Cost Explorer role values are missing from stored values
     set:
       thorasWorker.costExplorerRoleArn: null

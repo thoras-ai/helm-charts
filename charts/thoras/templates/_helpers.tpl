@@ -612,6 +612,20 @@ migrated and generated values are indistinguishable.
 {{- end -}}
 {{- end -}}
 
+{{- /* Never seeded: Thoras issues the token for each cluster. telemetry may be
+       missing entirely after `helm upgrade --reuse-values`. */ -}}
+{{- if include "thoras.telemetryEnabled" . -}}
+{{- $tel := .Values.telemetry -}}
+{{- $existing := $tel.existingSecret | default dict -}}
+{{- if $existing.secretName -}}
+{{- $plan = append $plan (dict "name" "telemetry-token" "mode" "existing" "secret" $existing.secretName "key" $existing.secretKey) -}}
+{{- else if $tel.token -}}
+{{- $plan = append $plan (dict "name" "telemetry-token" "mode" "values" "secret" "thoras-helm-values" "key" "telemetry-token" "value" $tel.token) -}}
+{{- else -}}
+{{- fail "telemetry.enabled requires the cluster's telemetry token: set telemetry.token or telemetry.existingSecret.secretName" -}}
+{{- end -}}
+{{- end -}}
+
 {{- toYaml $plan -}}
 {{- end -}}
 

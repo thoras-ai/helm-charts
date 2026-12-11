@@ -1,0 +1,20 @@
+{{- if include "thoras.telemetryEnabled" . }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: thoras-telemetry
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app: thoras-telemetry
+    {{- include "thoras.resourceLabels" (dict "root" . "component" .Values.telemetry.labels) | nindent 4 }}
+spec:
+  type: ClusterIP
+  ports:
+  - name: http
+    port: {{ .Values.telemetry.port | default 80 }}
+    protocol: TCP
+    targetPort: http
+  selector:
+    app: thoras-telemetry
+{{- end }}
