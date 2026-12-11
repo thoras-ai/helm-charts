@@ -15,6 +15,7 @@ refs:
     - code:charts/thoras/templates/operator/rbac.yaml
     - code:charts/thoras/templates/operator/webhooks.yaml
     - code:charts/thoras/templates/operator/deployment.yaml
+    - code:charts/thoras/values.yaml
 created_at: 2026-12-11T03:43:56Z
 updated_at: 2026-12-11T03:43:56Z
 ---
@@ -27,6 +28,7 @@ The operator gains ClusterAIScaleGrouping rules: a group controller that creates
 
 - `featureFlags.enableGrouping` (default false) gates every grouping change except the CRDs. When true, the chart sets `SERVICE_ENABLE_GROUPING=true` on the operator, grants it get/list/watch on `clusteraiscalegroupings` and get/patch/update on their status in `thoras-operator-thoras`, and adds a `grouping-validation.thoras.ai` entry to the validating webhook configuration.
 - When false, the env var is not rendered at all, so an upgrade with the flag off leaves the operator's pod template unchanged and does not roll it. Stored values without the key render as false.
+- With the flag on, `thorasOperator.grouping.maxGroups` (5000) and `.maxCreatesPerMinute` (60) render as `SERVICE_GROUPING_MAX_GROUPS` and `SERVICE_GROUPING_MAX_CREATES_PER_MINUTE`. The defaults equal the operator's built-in ones, and `0` passes through (it removes the cap or the limit). Stored values without `thorasOperator.grouping` render neither variable, so the operator's defaults apply.
 - The ClusterAIScaleGrouping CRD and the AIScaleTarget `status.group` field always render, from `templates/crd/` like the other CRDs, so a rule can be applied before the flag is turned on.
 - The grouping validation webhook fails open (`failurePolicy: Ignore`, 3s) like the other Thoras webhooks. The pod mutating webhook is unchanged: grouping runs inside it and is a no-op while the flag is off.
 - Rule access stays a ClusterRole in both RBAC modes, as for the other thoras.ai resources (helm-aa4o0jqe). Pod reads come from the existing workload read rules, so `rbac.namespaces` limits which namespaces can be grouped.

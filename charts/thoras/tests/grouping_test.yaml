@@ -37,6 +37,74 @@ tests:
             name: SERVICE_ENABLE_GROUPING
             value: "true"
 
+  - it: Should leave the grouping caps off the operator by default
+    template: operator/deployment.yaml
+    set:
+      thorasOperator.grouping.maxGroups: 50
+      thorasOperator.grouping.maxCreatesPerMinute: 10
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SERVICE_GROUPING_MAX_GROUPS
+          any: true
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SERVICE_GROUPING_MAX_CREATES_PER_MINUTE
+          any: true
+
+  - it: Should pass the operator's default grouping caps when enableGrouping is true
+    template: operator/deployment.yaml
+    set:
+      featureFlags.enableGrouping: true
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SERVICE_GROUPING_MAX_GROUPS
+            value: "5000"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SERVICE_GROUPING_MAX_CREATES_PER_MINUTE
+            value: "60"
+
+  - it: Should pass overridden grouping caps, including 0
+    template: operator/deployment.yaml
+    set:
+      featureFlags.enableGrouping: true
+      thorasOperator.grouping.maxGroups: 50
+      thorasOperator.grouping.maxCreatesPerMinute: 0
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SERVICE_GROUPING_MAX_GROUPS
+            value: "50"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SERVICE_GROUPING_MAX_CREATES_PER_MINUTE
+            value: "0"
+
+  - it: Should leave the caps to the operator when grouping values are missing from stored values
+    template: operator/deployment.yaml
+    set:
+      featureFlags.enableGrouping: true
+      thorasOperator.grouping: null
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SERVICE_GROUPING_MAX_GROUPS
+          any: true
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SERVICE_GROUPING_MAX_CREATES_PER_MINUTE
+          any: true
+
   - it: Should not grant the operator access to grouping rules by default
     template: operator/rbac.yaml
     documentSelector: {path: "rules[0].resources[0]", value: AIScaleTarget}

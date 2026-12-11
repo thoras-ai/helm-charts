@@ -263,6 +263,16 @@ thorasOperator:
     # entities instead. On a Cilium CNI use that flavor: Cilium does not match
     # node addresses against CIDR rules, so this list has no effect there.
     sourceCIDRs: []
+  # Limits on ClusterAIScaleGrouping rules, applied only with
+  # featureFlags.enableGrouping.
+  grouping:
+    # Most group AIScaleTargets all grouping rules may own together, on top of
+    # each rule's spec.maxGroups. At the cap, matched pods are labelled but not
+    # sized. 0 removes the cap.
+    maxGroups: 5000
+    # Most group AIScaleTargets one rule may create per minute, with a burst of
+    # the same size. 0 removes the limit.
+    maxCreatesPerMinute: 60
   pauseStateMigration:
     # Match application.instanceLabelKey in argocd-cm when using label tracking.
     argocdInstanceLabelKey: app.kubernetes.io/instance
