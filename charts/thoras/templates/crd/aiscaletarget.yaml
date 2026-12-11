@@ -1048,7 +1048,7 @@ spec:
                                   description: |-
                                     MaxOriginalRatio caps the limit Thoras sets at this multiple of the
                                     container's original limit, the one it had before Thoras first changed it
-                                    ("2" with a 2Gi original limit allows at most 4Gi). The cap applies after
+                                    ("2" with a 2Gi original limit allows at most 4Gi), from 1 to 1000. The cap applies after
                                     the ratio and before min, so min wins over it, as does an OOM limit floor.
                                     It never lowers the limit below the request. A container with no original
                                     limit, or whose original sizing is unknown, is not capped.
@@ -1179,7 +1179,7 @@ spec:
                                       description: |-
                                         MaxOriginalRatio caps the limit Thoras sets at this multiple of the
                                         container's original limit, the one it had before Thoras first changed it
-                                        ("2" with a 2Gi original limit allows at most 4Gi). The cap applies after
+                                        ("2" with a 2Gi original limit allows at most 4Gi), from 1 to 1000. The cap applies after
                                         the ratio and before min, so min wins over it, as does an OOM limit floor.
                                         It never lowers the limit below the request. A container with no original
                                         limit, or whose original sizing is unknown, is not capped.
@@ -1250,7 +1250,7 @@ spec:
                                   description: |-
                                     MaxOriginalRatio caps the limit Thoras sets at this multiple of the
                                     container's original limit, the one it had before Thoras first changed it
-                                    ("2" with a 2Gi original limit allows at most 4Gi). The cap applies after
+                                    ("2" with a 2Gi original limit allows at most 4Gi), from 1 to 1000. The cap applies after
                                     the ratio and before min, so min wins over it, as does an OOM limit floor.
                                     It never lowers the limit below the request. A container with no original
                                     limit, or whose original sizing is unknown, is not capped.
@@ -1368,8 +1368,8 @@ spec:
                   init_containers:
                     description: |-
                       InitContainers controls vertical scaling of init containers. When nil,
-                      native sidecars (restartPolicy: Always) are sized like containers and
-                      ordinary init containers are not.
+                      usage is collected for native sidecars (restartPolicy: Always) only, and
+                      any init container with a recommendation is sized.
                     properties:
                       enabled:
                         description: |-
