@@ -82,6 +82,19 @@ any other field under `model`. To find manifests that would
 be refused, run them through `kubectl apply --server-side --dry-run=server`
 after the upgrade.
 
+The ratio cap of `100` from 5.20.0 is also enforced by the operator's
+admission webhook, which has no ratcheting: an AIScaleTarget or
+DaemonSetAutoscaler stored with a larger ratio can't be updated, in any field,
+until its ratio is lowered.
+
+### Job and bare pods are sized only at creation from 5.20.0
+
+From operator 4.138.0 (chart 5.20.0), Thoras never evicts or resizes in place a
+bare pod, a Job's pod, or any pod whose `restartPolicy` isn't `Always`. An
+AIScaleTarget that selects such pods by label now sets their requests only when
+each pod is created. This applies whether or not `featureFlags.enableGrouping`
+is on.
+
 ### Roll forward, do not roll back
 
 A `helm rollback` to 5.8.x after this upgrade does not restore a working
