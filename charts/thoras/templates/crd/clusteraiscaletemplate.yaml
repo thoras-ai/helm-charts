@@ -18,6 +18,9 @@ spec:
   scope: Cluster
   versions:
   - additionalPrinterColumns:
+    - jsonPath: .status.lastReconcileTime
+      name: Last Reconcile
+      type: date
     - jsonPath: .metadata.creationTimestamp
       name: Age
       type: date
@@ -1853,6 +1856,14 @@ spec:
                   - type
                   type: object
                 type: array
+              lastReconcileTime:
+                description: |-
+                  LastReconcileTime is when the controller last finished a reconcile of
+                  every in-scope namespace without error. It moves on every such pass,
+                  while the Ready condition's lastTransitionTime moves only when its
+                  status changes.
+                format: date-time
+                type: string
             type: object
         required:
         - metadata
