@@ -51,11 +51,16 @@ Turning persistence on for an existing installation also starts an empty
 database, so it needs the same backup and restore.
 
 Chart 5.20.0 recreates the collector pod once more when upgrading from an
-earlier chart with the bundled database:
-`metricsCollector.disruptionProtection.clusterAutoscaler` defaults to `true` and
-adds `cluster-autoscaler.kubernetes.io/safe-to-evict: "false"` to the pod. With
-persistence off, history is lost again, so the same backup applies. Upgrades
-with `--reuse-values` keep the pod as it was until you set the value.
+earlier chart, with `--reuse-values` too: its blob-service container no longer
+sets `SERVICE_CHART_VERSION` and `SERVICE_PLATFORM_VERSION`. With persistence
+off, history is lost again, so the same backup applies. After 5.20.0, a chart
+release that changes neither `thorasVersion` nor the TimescaleDB image no
+longer recreates the pod; one that changes either still does.
+
+Chart 5.20.0 also adds `cluster-autoscaler.kubernetes.io/safe-to-evict: "false"`
+to a collector pod with the bundled database, since
+`metricsCollector.disruptionProtection.clusterAutoscaler` defaults to `true`.
+Upgrades with `--reuse-values` don't get the annotation until you set the value.
 
 ### Stricter validation for AIScaleTargets and templates
 
@@ -89,7 +94,7 @@ until its ratio is lowered.
 
 ### Job and bare pods are sized only at creation from 5.20.0
 
-From operator 4.138.0 (chart 5.20.0), Thoras never evicts or resizes in place a
+From operator 4.139.0 (chart 5.20.0), Thoras never evicts or resizes in place a
 bare pod, a Job's pod, or any pod whose `restartPolicy` isn't `Always`. An
 AIScaleTarget that selects such pods by label now sets their requests only when
 each pod is created. This applies whether or not `featureFlags.enableGrouping`
