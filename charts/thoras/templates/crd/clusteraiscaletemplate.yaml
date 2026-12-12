@@ -18,8 +18,11 @@ spec:
   scope: Cluster
   versions:
   - additionalPrinterColumns:
-    - jsonPath: .status.lastReconcileTime
-      name: Last Reconcile
+    - jsonPath: .status.conditions[?(@.type=="Ready")].status
+      name: Ready
+      type: string
+    - jsonPath: .status.lastSuccessfulReconcileTime
+      name: Last Success
       type: date
     - jsonPath: .metadata.creationTimestamp
       name: Age
@@ -1856,12 +1859,14 @@ spec:
                   - type
                   type: object
                 type: array
-              lastReconcileTime:
+              lastSuccessfulReconcileTime:
                 description: |-
-                  LastReconcileTime is when the controller last finished a reconcile of
-                  every in-scope namespace without error. It moves on every such pass,
-                  while the Ready condition's lastTransitionTime moves only when its
-                  status changes.
+                  LastSuccessfulReconcileTime is when the controller last finished a
+                  reconcile of every in-scope namespace without error. A healthy
+                  controller reconciles each template at least every 11 minutes, so an
+                  older value means the controller is stalled or the template is failing.
+                  The Ready condition's lastTransitionTime moves only when its status
+                  changes.
                 format: date-time
                 type: string
             type: object
