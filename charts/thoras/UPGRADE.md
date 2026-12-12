@@ -9,7 +9,7 @@ This doc provides detailed upgrade and migration instructions.
 ## Upgrading from 5.8.x and earlier
 
 These notes apply when you skip several minor versions, for example from 5.8.1
-to 5.19.0. Read them before you start; the last one covers how to recover if
+to 5.20.0. Read them before you start; the last one covers how to recover if
 something goes wrong.
 
 ### Operator version 4.133.0 or later is required from chart 5.14.0
@@ -50,14 +50,23 @@ you upgrade and restore it afterwards, as described in
 Turning persistence on for an existing installation also starts an empty
 database, so it needs the same backup and restore.
 
+Chart 5.20.0 recreates the collector pod once more when upgrading from an
+earlier chart with the bundled database:
+`metricsCollector.disruptionProtection.clusterAutoscaler` defaults to `true` and
+adds `cluster-autoscaler.kubernetes.io/safe-to-evict: "false"` to the pod. With
+persistence off, history is lost again, so the same backup applies. Upgrades
+with `--reuse-values` keep the pod as it was until you set the value.
+
 ### Stricter validation for AIScaleTargets and templates
 
-The CRDs now refuse two forms that older operators accepted or wrote:
+The CRDs now refuse forms that older operators accepted or wrote:
 
 - `limit.ratio` must be a plain decimal such as `"1.5"`, or `infer` (from 5.9.0).
   Quantity forms such as `"1500m"` are refused. Operator 4.129.0 and earlier
   store ratios set in a ClusterAIScaleTemplate in this form on the
-  AIScaleTargets they generate.
+  AIScaleTargets they generate. From 5.20.0 it must also be at most `100`.
+- DaemonSetAutoscaler `limit.ratio` follows the same rules from 5.20.0: a plain
+  decimal of at most `100`, or `infer`. Quantity forms are refused.
 - `forecast_blocks` must be given in minutes or hours, such as `15m` or `1h`.
   Values in seconds, such as `90s`, are refused (from 5.8.2).
 
