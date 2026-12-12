@@ -128,6 +128,30 @@ spec:
                         type: object
                     type: object
                     x-kubernetes-map-type: atomic
+                  scopeExitPolicy:
+                    default: retain
+                    description: |-
+                      ScopeExitPolicy decides what happens to this template's AIScaleTargets in a
+                      namespace that leaves its scope through namespaceSelector,
+                      includedNamespaces or excludedNamespaces.
+                      retain keeps them as they are; they stop receiving template updates.
+                      release removes the thoras.ai/managed-by-template label, so they become
+                      ordinary AIScaleTargets. If the namespace returns to scope,
+                      conflictResolution decides whether the template adopts them again.
+                      delete deletes them, which resets their workloads like any other
+                      AIScaleTarget deletion.
+                      release and delete leave alone an AIScaleTarget whose workload has the
+                      thoras.ai/skip-template: "true" annotation. They act only after an
+                      AIScaleTarget has been out of scope for 10 minutes, and never while no
+                      namespace is in scope.
+                      Adding a policy block to set this field also sets conflictResolution to
+                      its default, skip; a template with no policy block adopts existing
+                      AIScaleTargets as override does.
+                    enum:
+                    - retain
+                    - release
+                    - delete
+                    type: string
                   skipZeroReplicas:
                     description: |-
                       SkipZeroReplicas skips creating AIScaleTargets for workloads scaled to
