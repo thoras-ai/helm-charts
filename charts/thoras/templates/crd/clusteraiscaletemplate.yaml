@@ -1862,9 +1862,10 @@ spec:
               lastSuccessfulReconcileTime:
                 description: |-
                   LastSuccessfulReconcileTime is when the controller last finished a
-                  reconcile of every in-scope namespace without error. A healthy
-                  controller reconciles each template at least every 11 minutes, so an
-                  older value means the controller is stalled or the template is failing.
+                  reconcile of every in-scope namespace without error. The controller
+                  reconciles each template again about 10 minutes after a pass ends, so a
+                  value much older than that plus one pass means the controller is stalled
+                  or the template is failing.
                   The Ready condition's lastTransitionTime moves only when its status
                   changes.
                 format: date-time
