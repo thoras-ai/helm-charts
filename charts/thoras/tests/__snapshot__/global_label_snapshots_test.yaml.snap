@@ -105,6 +105,8 @@ Default matches snapshot:
                   value: "true"
                 - name: SERVICE_TIMESCALE_EXTENSION_VERSION
                   value: 2.28.5
+                - name: SERVICE_FORECAST_RESCUE_MAX_ATTEMPTS
+                  value: "3"
                 - name: SERVICE_ENABLE_INFORMERS_STRIP_MANAGED_FIELDS
                   value: "true"
                 - name: SERVICE_ENABLE_TYPED_INFORMERS
