@@ -9,7 +9,7 @@ This doc provides detailed upgrade and migration instructions.
 ## Upgrading from 5.8.x and earlier
 
 These notes apply when you skip several minor versions, for example from 5.8.1
-to 5.19.0. Read them before you start; the last one covers how to recover if
+to 5.20.0. Read them before you start; the last one covers how to recover if
 something goes wrong.
 
 ### Operator version 4.133.0 or later is required from chart 5.14.0
@@ -50,14 +50,28 @@ you upgrade and restore it afterwards, as described in
 Turning persistence on for an existing installation also starts an empty
 database, so it needs the same backup and restore.
 
+Chart 5.20.0 recreates the collector pod once more when upgrading from an
+earlier chart, with `--reuse-values` too: its blob-service container no longer
+sets `SERVICE_CHART_VERSION` and `SERVICE_PLATFORM_VERSION`. With persistence
+off, history is lost again, so the same backup applies. After 5.20.0, a chart
+release that changes neither `thorasVersion` nor the TimescaleDB image no
+longer recreates the pod; one that changes either still does.
+
+Chart 5.20.0 also adds `cluster-autoscaler.kubernetes.io/safe-to-evict: "false"`
+to a collector pod with the bundled database, since
+`metricsCollector.disruptionProtection.clusterAutoscaler` defaults to `true`.
+Upgrades with `--reuse-values` don't get the annotation until you set the value.
+
 ### Stricter validation for AIScaleTargets and templates
 
-The CRDs now refuse two forms that older operators accepted or wrote:
+The CRDs now refuse forms that older operators accepted or wrote:
 
 - `limit.ratio` must be a plain decimal such as `"1.5"`, or `infer` (from 5.9.0).
   Quantity forms such as `"1500m"` are refused. Operator 4.129.0 and earlier
   store ratios set in a ClusterAIScaleTemplate in this form on the
-  AIScaleTargets they generate.
+  AIScaleTargets they generate. From 5.20.0 it must also be at most `100`.
+- DaemonSetAutoscaler `limit.ratio` follows the same rules from 5.20.0: a plain
+  decimal of at most `100`, or `infer`. Quantity forms are refused.
 - `forecast_blocks` must be given in minutes or hours, such as `15m` or `1h`.
   Values in seconds, such as `90s`, are refused (from 5.8.2).
 
@@ -72,6 +86,19 @@ covers the whole `model` block, so convert `forecast_blocks` before you change
 any other field under `model`. To find manifests that would
 be refused, run them through `kubectl apply --server-side --dry-run=server`
 after the upgrade.
+
+The ratio cap of `100` from 5.20.0 is also enforced by the operator's
+admission webhook, which has no ratcheting: an AIScaleTarget or
+DaemonSetAutoscaler stored with a larger ratio can't be updated, in any field,
+until its ratio is lowered.
+
+### Job and bare pods are sized only at creation from 5.20.0
+
+From operator 4.139.0 (chart 5.20.0), Thoras never evicts or resizes in place a
+bare pod, a Job's pod, or any pod whose `restartPolicy` isn't `Always`. An
+AIScaleTarget that selects such pods by label now sets their requests only when
+each pod is created. This applies whether or not `featureFlags.enableGrouping`
+is on.
 
 ### Roll forward, do not roll back
 
