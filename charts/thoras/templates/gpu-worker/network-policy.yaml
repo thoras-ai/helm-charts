@@ -3,6 +3,10 @@
 {{- $flavor := include "thoras.networkPolicyFlavor" . }}
 {{- $promPort := include "thoras.gpuPrometheusPort" . }}
 {{- $extraEgress := dig "worker" "extraEgressRules" list $gpu }}
+{{- /* An external database is reachable only through thorasWorker.extraEgressRules, as for the main worker. */}}
+{{- if include "thoras.externalTimescaleEnabled" . }}
+{{- $extraEgress = concat $extraEgress (.Values.thorasWorker.extraEgressRules | default list) }}
+{{- end }}
 {{- $extraIngress := dig "worker" "extraIngressRules" list $gpu }}
 {{- if eq $flavor "kubernetes" }}
 ---

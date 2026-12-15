@@ -49,6 +49,8 @@ tests:
       gpu.prometheus.url: http://prometheus-server.monitoring.svc:9090
       gpu.collectionInterval: 30s
       gpu.retention: 720h
+      gpu.maxStorageMB: 512
+      gpu.worker.postgresqlMaxConns: 2
     template: gpu-worker/deployment.yaml
     asserts:
       - isKind:
@@ -62,6 +64,9 @@ tests:
       - equal:
           path: spec.template.spec.containers[0].command
           value: ["/app/worker"]
+      - equal:
+          path: spec.template.spec.containers[0].args
+          value: ["--gpu-collector-only"]
       - matchRegex:
           path: spec.template.spec.containers[0].image
           pattern: /services:4\.139\.0$
@@ -80,6 +85,12 @@ tests:
       - contains:
           path: spec.template.spec.containers[0].env
           content: {name: SERVICE_GPU_RETENTION, value: "720h"}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: SERVICE_GPU_MAX_STORAGE_MB, value: "512"}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: SERVICE_POSTGRESQL_MAX_CONNS, value: "2"}
 
   - it: Uses the worker image tag override
     set:
@@ -109,7 +120,22 @@ tests:
           content: {name: SERVICE_POSTGRESQL_DSN, value: "$(DATABASE_HOST)/thoras"}
       - contains:
           path: spec.template.spec.containers[0].env
-          content: {name: SERVICE_POSTGRESQL_MAX_CONNS, value: "20"}
+          content: {name: SERVICE_POSTGRESQL_MAX_CONNS, value: "4"}
+
+  - it: Keeps its own connection pool size when the main worker's is raised
+    set:
+      gpu.enabled: true
+      postgresql.maxConns: 40
+      thorasWorker.postgresql.maxConns: 60
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: SERVICE_POSTGRESQL_MAX_CONNS, value: "4"}
+        template: gpu-worker/deployment.yaml
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: SERVICE_POSTGRESQL_MAX_CONNS, value: "60"}
+        template: worker/deployment.yaml
 
   - it: Runs as non-root with no privilege escalation and all capabilities dropped
     set:
@@ -179,10 +205,19 @@ tests:
           content: {name: SERVICE_GPU_PROMETHEUS_URL, value: ""}
       - contains:
           path: spec.template.spec.containers[0].env
-          content: {name: SERVICE_GPU_COLLECTION_INTERVAL, value: "60s"}
+          content: {name: SERVICE_GPU_COLLECTION_INTERVAL, value: "5m"}
       - contains:
           path: spec.template.spec.containers[0].env
           content: {name: SERVICE_GPU_RETENTION, value: "1440h"}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: SERVICE_GPU_MAX_STORAGE_MB, value: "2048"}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: SERVICE_POSTGRESQL_MAX_CONNS, value: "4"}
+      - equal:
+          path: spec.template.spec.containers[0].args
+          value: ["--gpu-collector-only"]
       - equal:
           path: spec.template.spec.containers[0].resources
           value:
@@ -191,6 +226,38 @@ tests:
               memory: 256Mi
             limits:
               memory: 1Gi
+
+  - it: Defaults the interval, storage cap and pool size when stored values predate them
+    set:
+      gpu.enabled: true
+      gpu.collectionInterval: null
+      gpu.maxStorageMB: null
+      gpu.worker.postgresqlMaxConns: null
+    template: gpu-worker/deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: SERVICE_GPU_COLLECTION_INTERVAL, value: "5m"}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: SERVICE_GPU_MAX_STORAGE_MB, value: "2048"}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: SERVICE_POSTGRESQL_MAX_CONNS, value: "4"}
+
+  - it: Renders a large storage cap and pool size as plain integers
+    set:
+      gpu.enabled: true
+      gpu.maxStorageMB: 1048576
+      gpu.worker.postgresqlMaxConns: 10000000
+    template: gpu-worker/deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: SERVICE_GPU_MAX_STORAGE_MB, value: "1048576"}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: SERVICE_POSTGRESQL_MAX_CONNS, value: "10000000"}
 
   - it: Uses gpu.worker.resources and replicas
     set:
@@ -421,6 +488,81 @@ tests:
               - ipBlock: {cidr: 10.0.0.10/32}
             ports:
               - {port: 3128, protocol: TCP}
+
+  - it: Adds the main worker's extraEgressRules with an external database
+    set:
+      gpu.enabled: true
+      networkPolicy.enabled: true
+      externalTimescale.dsn: postgres://thoras:pw@db.example.com:5432/thoras
+      thorasWorker.extraEgressRules:
+        - to:
+            - ipBlock: {cidr: 10.0.0.20/32}
+          ports:
+            - {port: 5432, protocol: TCP}
+      gpu.worker.extraEgressRules:
+        - to:
+            - ipBlock: {cidr: 10.0.0.10/32}
+          ports:
+            - {port: 3128, protocol: TCP}
+    template: gpu-worker/network-policy.yaml
+    asserts:
+      - contains:
+          path: spec.egress
+          content:
+            to:
+              - ipBlock: {cidr: 10.0.0.20/32}
+            ports:
+              - {port: 5432, protocol: TCP}
+      - contains:
+          path: spec.egress
+          content:
+            to:
+              - ipBlock: {cidr: 10.0.0.10/32}
+            ports:
+              - {port: 3128, protocol: TCP}
+
+  - it: Adds the main worker's extraEgressRules with an external database from a Secret under Cilium
+    set:
+      gpu.enabled: true
+      networkPolicy.enabled: true
+      networkPolicy.flavor: cilium
+      externalTimescale.secretRefName: db-dsn
+      externalTimescale.secretRefKey: dsn
+      thorasWorker.extraEgressRules:
+        - toFQDNs:
+            - matchName: db.example.com
+          toPorts:
+            - ports:
+                - {port: "5432", protocol: TCP}
+    template: gpu-worker/network-policy.yaml
+    asserts:
+      - contains:
+          path: spec.egress
+          content:
+            toFQDNs:
+              - matchName: db.example.com
+            toPorts:
+              - ports:
+                  - {port: "5432", protocol: TCP}
+
+  - it: Leaves out the main worker's extraEgressRules with the bundled database
+    set:
+      gpu.enabled: true
+      networkPolicy.enabled: true
+      thorasWorker.extraEgressRules:
+        - to:
+            - ipBlock: {cidr: 10.0.0.20/32}
+          ports:
+            - {port: 443, protocol: TCP}
+    template: gpu-worker/network-policy.yaml
+    asserts:
+      - notContains:
+          path: spec.egress
+          content:
+            to:
+              - ipBlock: {cidr: 10.0.0.20/32}
+            ports:
+              - {port: 443, protocol: TCP}
 
   - it: Appends gpu.worker.extraIngressRules
     set:

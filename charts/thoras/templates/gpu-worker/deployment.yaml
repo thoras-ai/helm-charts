@@ -62,6 +62,9 @@ spec:
           capabilities:
             drop: [ALL]
         command: ["/app/worker"]
+        # Also set by SERVICE_GPU_COLLECTOR_ONLY. As an argument, an image
+        # without the flag exits at start instead of running as a full worker.
+        args: ["--gpu-collector-only"]
         env:
           - name: SERVICE_SYSTEM_CONFIG_PATH
             value: /app/system-config/system-config.yaml
@@ -78,7 +81,7 @@ spec:
             value: "$(DATABASE_HOST)/thoras{{ include "thoras.timescaleDsnParams" . }}"
           {{- end }}
           - name: SERVICE_POSTGRESQL_MAX_CONNS
-            value: {{ coalesce .Values.thorasWorker.postgresql.maxConns .Values.postgresql.maxConns | quote }}
+            value: {{ dig "postgresqlMaxConns" 4 $w | int | quote }}
           - name: SERVICE_POSTGRESQL_MAX_CONN_IDLE_TIME
             value: {{ coalesce .Values.thorasWorker.postgresql.maxConnIdleTime .Values.postgresql.maxConnIdleTime | quote }}
           - name: SERVICE_POSTGRESQL_MAX_CONN_LIFETIME
@@ -114,9 +117,11 @@ spec:
           - name: SERVICE_GPU_PROMETHEUS_URL
             value: {{ dig "prometheus" "url" "" $gpu | quote }}
           - name: SERVICE_GPU_COLLECTION_INTERVAL
-            value: {{ dig "collectionInterval" "60s" $gpu | quote }}
+            value: {{ dig "collectionInterval" "5m" $gpu | quote }}
           - name: SERVICE_GPU_RETENTION
             value: {{ dig "retention" "1440h" $gpu | quote }}
+          - name: SERVICE_GPU_MAX_STORAGE_MB
+            value: {{ dig "maxStorageMB" 2048 $gpu | int | quote }}
           {{- with include "thoras.fipsGoEnv" . }}{{- . | nindent 10 }}{{- end }}
           {{- with include "thoras.globalEnv" . }}{{- . | nindent 10 }}{{- end }}
         ports:

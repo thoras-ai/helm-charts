@@ -802,8 +802,9 @@ thorasWorker:
 # Prometheus, into the Thoras database. It never writes to the Kubernetes API:
 # its ClusterRole grants only get, list and watch, cluster-wide even with
 # rbac.namespaces. Needs a worker image from a platform release with the GPU
-# collector: an older image ignores the GPU settings and runs this Deployment
-# as a second full worker, so don't enable it before that release.
+# collector: an older image rejects the --gpu-collector-only argument and
+# exits before starting, so the pod crash-loops instead of running as a
+# second full worker.
 gpu:
   enabled: false
   prometheus:
@@ -812,12 +813,27 @@ gpu:
     # collectors; Kubernetes data is still collected. With
     # networkPolicy.enabled, the GPU worker may reach this URL's port.
     url: ""
-  # How often each GPU collector runs, as a Go duration.
-  collectionInterval: 60s
+  # How often each GPU collector runs, as a Go duration. At 5m each GPU stores
+  # about 7 DCGM fields x 288 rows a day, and each Triton series 288 rows a
+  # day: 1,000 GPUs come to about 2 million rows a day.
+  collectionInterval: 5m
   # How long GPU rows are kept before the GPU worker deletes them, as a Go
   # duration. 1440h is 60 days.
   retention: 1440h
+  # Total size, in MB, of the GPU tables above which the GPU worker pauses
+  # sampling and event and inventory writes. It keeps running, logs and
+  # records the pause, and resumes once retention or compression brings the
+  # tables back under. The bundled database is an emptyDir, or with
+  # metricsCollector.persistence a 3Gi PVC by default, too small for this cap
+  # on a large GPU cluster. Before install, set
+  # metricsCollector.persistence.pvcStorageRequestSize to the existing metrics
+  # plus this cap with headroom, or lower this cap.
+  maxStorageMB: 2048
   worker:
+    # Database connection pool size for the GPU worker, separate from
+    # thorasWorker.postgresql.maxConns and postgresql.maxConns, so GPU
+    # collection holds few connections on a shared database.
+    postgresqlMaxConns: 4
     # Keep at 1: each replica runs every GPU collector, so more replicas
     # store duplicate rows unless the worker image coordinates them.
     replicas: 1
@@ -834,7 +850,9 @@ gpu:
     # Added to the global tolerations.
     tolerations: []
     # Extra NetworkPolicy egress rules for the GPU worker, such as a proxy in
-    # front of Prometheus.
+    # front of Prometheus. With externalTimescale, the GPU worker also gets
+    # thorasWorker.extraEgressRules, where the main worker's database egress
+    # lives.
     extraEgressRules: []
     # Extra NetworkPolicy ingress rules for the GPU worker, such as a
     # Prometheus in another namespace scraping its metrics port.
