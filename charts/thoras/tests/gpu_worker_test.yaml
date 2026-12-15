@@ -361,9 +361,6 @@ tests:
             - apiGroups: [""]
               resources: [nodes, pods, events]
               verbs: [get, list, watch]
-            - apiGroups: [events.k8s.io]
-              resources: [events]
-              verbs: [get, list, watch]
             - apiGroups: [karpenter.sh]
               resources: [nodeclaims, nodepools]
               verbs: [get, list, watch]
@@ -378,7 +375,7 @@ tests:
           count: 2
       - lengthEqual:
           path: rules
-          count: 3
+          count: 2
         documentIndex: 0
       - equal:
           path: rules[0].verbs
@@ -386,10 +383,6 @@ tests:
         documentIndex: 0
       - equal:
           path: rules[1].verbs
-          value: [get, list, watch]
-        documentIndex: 0
-      - equal:
-          path: rules[2].verbs
           value: [get, list, watch]
         documentIndex: 0
       - notExists:

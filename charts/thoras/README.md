@@ -953,10 +953,10 @@ gpu:
 ```
 
 The GPU worker never writes to the Kubernetes API. Its own ServiceAccount is
-bound to a ClusterRole with only `get`, `list` and `watch` on `nodes`, `pods`
-and `events`, `events.k8s.io` `events`, and `karpenter.sh` `nodeclaims` and
-`nodepools`. The role is cluster-wide even with `rbac.namespaces`, since GPU
-nodes are cluster-scoped and GPU pods can run in any namespace.
+bound to a ClusterRole with only `get`, `list` and `watch` on core `nodes`,
+`pods` and `events`, and `karpenter.sh` `nodeclaims` and `nodepools`. The role
+is cluster-wide even with `rbac.namespaces`, since GPU nodes are
+cluster-scoped and GPU pods can run in any namespace.
 
 With `gpu.prometheus.url` empty, the DCGM and Triton collectors are skipped and
 Kubernetes data is still collected. With `networkPolicy.enabled`, the GPU
