@@ -228,6 +228,7 @@ Almost every secret/credential is configured via the chart one of three ways, in
 | Cloud-sync cluster key     | `cloudSync.clusterKeySecretRef{Name,Key}`                                   | `cloudSync.clusterKey`                       |
 | Cloud-sync join secret     | `cloudSync.joinSecretSecretRef{Name,Key}`                                   | `cloudSync.joinSecret`                       |
 | MCP client token           | `thorasMcp.auth.existingSecret.{secretName,secretKey}`                      | `thorasMcp.auth.token`                       |
+| Telemetry token            | `telemetry.existingSecret.{secretName,secretKey}`                           | `telemetry.token` (never generated)          |
 | Dashboard OIDC credentials | `thorasDashboard.auth.oidc.existingSecret.*`                                | — (never chart-managed)                      |
 
 ### Registering a cluster automatically
@@ -672,6 +673,54 @@ kubectl port-forward svc/thoras-mcp -n thoras 8080:80
 To reach it from outside the cluster, put your own Ingress or Gateway in front
 of the Service. With `networkPolicy.enabled`, the server port accepts traffic
 from any source; narrow it with `thorasMcp.extraIngressRules`.
+
+### Telemetry
+
+Telemetry sends Thoras health data, such as heartbeats, alert events and
+startup snapshots, to Thoras. It is off by default: with
+`telemetry.enabled: false` the chart deploys nothing for it and nothing is
+sent. Leave it off on air-gapped installs.
+
+When on, the chart runs one Fluent Bit pod, `thoras-telemetry`, which forwards
+records posted to its Service over HTTPS to the Thoras ingest gateway. Turning
+it on deploys the forwarder only: Thoras components send records once they
+support telemetry, as listed in the release notes. It needs no host access, no extra privileges and no
+Kubernetes API access, and it does not tail node logs.
+
+```yaml
+# values.yaml
+telemetry:
+  enabled: true
+  endpoint: https://<gateway host>
+  # The token Thoras issued for this cluster, or use telemetry.existingSecret
+  token: <token>
+```
+
+If the gateway is unreachable or answers 5xx, the forwarder keeps records in a
+disk buffer (`telemetry.bufferSizeMB`) and retries with backoff. A 4xx other
+than 408 or 429, such as a revoked token, drops that batch without retrying. A
+429 pauses delivery for as long as the gateway's Retry-After asks. Once the buffer is full it drops the
+oldest records. It also drops records arriving faster than about 50 a second,
+which keeps each request well under the gateway's 5000-record limit. Thoras
+itself is never affected.
+
+Gateway traffic uses `proxy.httpsProxy` (or `proxy.httpProxy`) unless
+`telemetry.proxy` is set. A proxy URL with credentials must be `https://`, and
+`telemetry.logLevel`, and any `FLB_LOG_LEVEL` in the global `env`, must stay at
+`info` or lower, because Fluent Bit logs the credentials at `debug` and
+`trace`. An `FLB_LOG_LEVEL` set with `valueFrom` can't be checked, so it isn't
+accepted alongside proxy credentials. The Fluent Bit image comes from `cr.fluentbit.io`;
+mirror it and set `telemetry.image.repository` if your nodes can't reach it.
+With `networkPolicy.enabled`, the forwarder accepts traffic only from its own
+namespace and reaches only DNS and the gateway (or proxy) port; see
+`telemetry.egressCidrs`. With the `cilium` flavor, an in-cluster proxy needs a
+rule in `telemetry.extraEgressRules`, because the policy matches the proxy's
+host name, which doesn't cover in-cluster endpoints. Telemetry can't be turned
+on with `fips.enabled`, because the Fluent Bit image is not a FIPS build.
+
+When turning it on for an existing release, upgrade with
+`--reset-then-reuse-values` rather than `--reuse-values`, so the new
+`telemetry` defaults are applied.
 
 ### FIPS mode
 
@@ -1315,3 +1364,34 @@ cmctl renew thoras-timescale-tls -n thoras   # or: kubectl delete secret thoras-
 | thorasMcp.topologySpreadConstraints      | List    | []              | Component-specific topologySpreadConstraints                                                |
 | thorasMcp.extraIngressRules              | List    | []              | Extra ingress rules appended to the MCP server's network policy                             |
 | thorasMcp.extraEgressRules               | List    | []              | Extra egress rules appended to the MCP server's network policy                              |
+
+### Telemetry
+
+| Key                                 | Type    | Default                           | Description                                                                                     |
+| ----------------------------------- | ------- | --------------------------------- | ----------------------------------------------------------------------------------------------- |
+| telemetry.enabled                   | Boolean | false                             | Runs the Fluent Bit forwarder and sends telemetry to Thoras                                     |
+| telemetry.endpoint                  | String  | ""                                | HTTPS URL of the Thoras ingest gateway, with no path or `/v1/ingest`                            |
+| telemetry.token                     | String  | ""                                | Cluster telemetry token, pinned in `thoras-helm-values`. Never generated                        |
+| telemetry.existingSecret.secretName | String  | ""                                | Secret holding the telemetry token. Mutually exclusive with `telemetry.token`                   |
+| telemetry.existingSecret.secretKey  | String  | telemetry-token                   | Key of the telemetry token in that Secret                                                       |
+| telemetry.proxy                     | String  | ""                                | Proxy for gateway traffic. Empty uses `proxy.httpsProxy`, then `proxy.httpProxy`                |
+| telemetry.noProxy                   | String  | ""                                | Hosts that bypass the proxy. Empty uses `proxy.noProxy`                                         |
+| telemetry.image.repository          | String  | cr.fluentbit.io/fluent/fluent-bit | Fluent Bit image                                                                                |
+| telemetry.image.tag                 | String  | 5.2.1                             | Fluent Bit image tag. Needs 5.2 or later                                                        |
+| telemetry.image.pullSecrets         | List    | []                                | Image pull Secret names for a private mirror                                                    |
+| telemetry.bufferSizeMB              | Number  | 128                               | Disk buffer for undelivered records, in MB. The oldest records are dropped when it is full      |
+| telemetry.retryLimit                | Number  | 60                                | Delivery attempts per batch for network errors, 408 and 5xx, backing off from 5s to 5 minutes   |
+| telemetry.listen                    | String  | 0.0.0.0                           | Address the receiver binds to. Set `::` on IPv6-only clusters                                   |
+| telemetry.containerPort             | Number  | 9880                              | Receiver port                                                                                   |
+| telemetry.port                      | Number  | 80                                | Service port                                                                                    |
+| telemetry.logLevel                  | String  | info                              | Fluent Bit log level                                                                            |
+| telemetry.podAnnotations            | Object  | {}                                | Pod annotations for the forwarder                                                               |
+| telemetry.labels                    | Object  | {}                                | Pod/service labels for the forwarder                                                            |
+| telemetry.resources                 | Object  | See values.yaml                   | Resources block for the forwarder container                                                     |
+| telemetry.useGlobalAffinity         | Boolean | true                              | Applies the global affinity rules                                                               |
+| telemetry.affinity                  | Object  | {}                                | Component-specific affinity                                                                     |
+| telemetry.priorityClassName         | String  | ""                                | priorityClassName for the forwarder. The global one doesn't apply                               |
+| telemetry.topologySpreadConstraints | List    | []                                | Component-specific topologySpreadConstraints                                                    |
+| telemetry.egressCidrs               | List    | [0.0.0.0/0, ::/0]                 | Addresses the network policy allows on the gateway (or proxy) port. Cilium uses it only for IPs |
+| telemetry.extraIngressRules         | List    | []                                | Extra ingress rules appended to the forwarder's network policy                                  |
+| telemetry.extraEgressRules          | List    | []                                | Extra egress rules appended to the forwarder's network policy                                   |

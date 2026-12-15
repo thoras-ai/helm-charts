@@ -1,0 +1,13 @@
+{{- if include "thoras.telemetryEnabled" . }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: thoras-telemetry
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "thoras.resourceLabels" (dict "root" . "component" .Values.telemetry.labels) | nindent 4 }}
+data:
+  fluent-bit.yaml: |
+    {{- include "thoras.telemetryFluentBitConfig" . | nindent 4 }}
+{{- end }}
