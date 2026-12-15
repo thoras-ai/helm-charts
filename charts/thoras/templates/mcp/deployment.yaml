@@ -56,7 +56,14 @@ spec:
             value: {{ .Values.thorasMcp.mode | quote }}
           - name: SERVICE_THORAS_API_BASE_URL
             value: "http://thoras-api-server-v2"
-          {{- with .Values.thorasMcp.requestTimeout }}
+          {{- /* When thorasMcp.requestTimeout is empty, follow the api-server's timeout so the
+               server-side deadline governs and operators only need to set one value. An explicit
+               MCP value wins, for the rare case where a different cap is needed. */}}
+          {{- $mcpTimeout := .Values.thorasMcp.requestTimeout }}
+          {{- if not $mcpTimeout }}
+          {{- $mcpTimeout = .Values.thorasApiServerV2.requestTimeout }}
+          {{- end }}
+          {{- with $mcpTimeout }}
           - name: SERVICE_REQUEST_TIMEOUT
             value: {{ . | quote }}
           {{- end }}
