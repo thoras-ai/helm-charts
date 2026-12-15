@@ -1274,15 +1274,16 @@ cmctl renew thoras-timescale-tls -n thoras   # or: kubectl delete secret thoras-
 
 | Key                            | Type    | Default                                                      | Description |
 | ------------------------------ | ------- | ------------------------------------------------------------ | ----------- |
-| gpu.enabled                    | Boolean | false                                                        | Run the `thoras-gpu-worker` Deployment, its ServiceAccount, a read-only ClusterRole and binding, a Service, and with `networkPolicy.enabled` a NetworkPolicy. Off renders none of them |
+| gpu.enabled                    | Boolean | false                                                        | Run the `thoras-gpu-worker` Deployment, its ServiceAccount, a read-only ClusterRole and binding, a Service, with `serviceMonitor.enabled` a ServiceMonitor, and with `networkPolicy.enabled` a NetworkPolicy. Off renders none of them |
 | gpu.prometheus.url             | String  | ""                                                           | Prometheus HTTP API base URL holding DCGM exporter and Triton series. Must be `http://` or `https://` with a host. Empty skips those collectors |
 | gpu.collectionInterval         | String  | 60s                                                          | How often each GPU collector runs, as a Go duration |
 | gpu.retention                  | String  | 1440h                                                        | How long GPU rows are kept before the GPU worker deletes them, as a Go duration (1440h is 60 days) |
-| gpu.worker.replicas            | Number  | 1                                                            | Number of `thoras-gpu-worker` replicas |
+| gpu.worker.replicas            | Number  | 1                                                            | Number of `thoras-gpu-worker` replicas. Keep at 1: each replica runs every GPU collector, so more store duplicate rows unless the worker image coordinates them |
 | gpu.worker.resources           | Object  | requests `cpu: 100m`, `memory: 256Mi`; limits `memory: 1Gi`  | Resources for the GPU worker container. Its pod informer covers every pod in the cluster, so raise memory on large clusters |
 | gpu.worker.nodeSelector        | Object  | {}                                                           | Merged over the global `nodeSelector`; these keys win |
 | gpu.worker.tolerations         | Array   | []                                                           | Added to the global `tolerations` |
 | gpu.worker.extraEgressRules    | Array   | []                                                           | Extra NetworkPolicy egress rules for the GPU worker, such as a proxy in front of Prometheus |
+| gpu.worker.extraIngressRules   | Array   | []                                                           | Extra NetworkPolicy ingress rules for the GPU worker, such as a Prometheus in another namespace scraping its metrics port |
 
 ### Thoras Config Controller
 

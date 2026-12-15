@@ -818,6 +818,8 @@ gpu:
   # duration. 1440h is 60 days.
   retention: 1440h
   worker:
+    # Keep at 1: each replica runs every GPU collector, so more replicas
+    # store duplicate rows unless the worker image coordinates them.
     replicas: 1
     # Resources for the GPU worker container. Its pod informer covers every
     # pod in the cluster, so raise memory on large clusters.
@@ -834,6 +836,9 @@ gpu:
     # Extra NetworkPolicy egress rules for the GPU worker, such as a proxy in
     # front of Prometheus.
     extraEgressRules: []
+    # Extra NetworkPolicy ingress rules for the GPU worker, such as a
+    # Prometheus in another namespace scraping its metrics port.
+    extraIngressRules: []
 
 # Leader-elected controller that seeds the credentials you did not supply into
 # the `thoras-config-controller` Secret, migrates pre-5.0 chart-generated

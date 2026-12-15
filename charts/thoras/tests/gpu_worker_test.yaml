@@ -422,6 +422,29 @@ tests:
             ports:
               - {port: 3128, protocol: TCP}
 
+  - it: Appends gpu.worker.extraIngressRules
+    set:
+      gpu.enabled: true
+      networkPolicy.enabled: true
+      gpu.worker.extraIngressRules:
+        - from:
+            - namespaceSelector:
+                matchLabels:
+                  kubernetes.io/metadata.name: monitoring
+          ports:
+            - {port: 9102, protocol: TCP}
+    template: gpu-worker/network-policy.yaml
+    asserts:
+      - contains:
+          path: spec.ingress
+          content:
+            from:
+              - namespaceSelector:
+                  matchLabels:
+                    kubernetes.io/metadata.name: monitoring
+            ports:
+              - {port: 9102, protocol: TCP}
+
   - it: Fails on a Prometheus URL that is not http or https
     set:
       gpu.enabled: true
