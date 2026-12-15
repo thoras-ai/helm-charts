@@ -991,6 +991,17 @@ for a large GPU cluster at the default cap. Before install, either set
 size plus `gpu.maxStorageMB` with headroom, or lower `gpu.maxStorageMB` to fit.
 An external database needs the same room.
 
+#### Sizing the GPU worker
+
+The GPU worker watches every pod in the cluster, not only GPU pods, because
+GPU pods can run in any namespace. Its pod informer decodes the whole first
+list of pods before trimming each object, so memory peaks at startup and on
+every relist, well above steady state. The default limit of `2Gi` (request
+`512Mi`) is sized for a cluster of about 1,300 nodes and 30,000 pods; that
+peak has not been measured at that scale, so watch the worker's memory after
+install. Raise `gpu.worker.resources.limits.memory` on larger clusters, or if
+the worker is `OOMKilled` at startup.
+
 The GPU worker needs a worker image from a platform release with the GPU
 collector. The chart passes `--gpu-collector-only` as a container argument as
 well as through `SERVICE_GPU_COLLECTOR_ONLY`. An older worker image rejects the
@@ -1311,7 +1322,7 @@ cmctl renew thoras-timescale-tls -n thoras   # or: kubectl delete secret thoras-
 | gpu.maxStorageMB               | Number  | 2048                                                         | Total size of the GPU tables, in MB, above which the GPU worker pauses GPU writes until retention or compression brings them back under. The bundled database's default 3Gi PVC is too small for it on a large GPU cluster; see [Sizing the database](#sizing-the-database) |
 | gpu.worker.postgresqlMaxConns  | Number  | 4                                                            | Database connection pool size for the GPU worker, separate from the main worker's |
 | gpu.worker.replicas            | Number  | 1                                                            | Number of `thoras-gpu-worker` replicas. Keep at 1: each replica runs every GPU collector, so more store duplicate rows unless the worker image coordinates them |
-| gpu.worker.resources           | Object  | requests `cpu: 100m`, `memory: 256Mi`; limits `memory: 1Gi`  | Resources for the GPU worker container. Its pod informer covers every pod in the cluster, so raise memory on large clusters |
+| gpu.worker.resources           | Object  | requests `cpu: 100m`, `memory: 512Mi`; limits `memory: 2Gi`  | Resources for the GPU worker container. Memory peaks at startup, when the pod informer decodes the first list of every pod in the cluster; see [Sizing the GPU worker](#sizing-the-gpu-worker) |
 | gpu.worker.nodeSelector        | Object  | {}                                                           | Merged over the global `nodeSelector`; these keys win |
 | gpu.worker.tolerations         | Array   | []                                                           | Added to the global `tolerations` |
 | gpu.worker.extraEgressRules    | Array   | []                                                           | Extra NetworkPolicy egress rules for the GPU worker, such as a proxy in front of Prometheus. With `externalTimescale`, `thorasWorker.extraEgressRules` are added too |
