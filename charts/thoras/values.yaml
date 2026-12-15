@@ -839,8 +839,8 @@ gpu:
     replicas: 1
     # Resources for the GPU worker container. Its pod informer lists every
     # pod in the cluster and decodes the whole first list before trimming it,
-    # so memory peaks at startup. The 2Gi limit is sized for clusters of
-    # tens of thousands of pods; raise it on larger ones, or if the worker is
+    # so memory peaks at startup. The 2Gi limit is sized for a cluster of
+    # about 30,000 pods; raise it on larger ones, or if the worker is
     # OOMKilled at startup. See "Sizing the GPU worker" in the README.
     resources:
       requests:

@@ -991,23 +991,23 @@ for a large GPU cluster at the default cap. Before install, either set
 size plus `gpu.maxStorageMB` with headroom, or lower `gpu.maxStorageMB` to fit.
 An external database needs the same room.
 
-#### Sizing the GPU worker
-
-The GPU worker watches every pod in the cluster, not only GPU pods, because
-GPU pods can run in any namespace. Its pod informer decodes the whole first
-list of pods before trimming each object, so memory peaks at startup and on
-every relist, well above steady state. The default limit of `2Gi` (request
-`512Mi`) is sized for a cluster of about 1,300 nodes and 30,000 pods; that
-peak has not been measured at that scale, so watch the worker's memory after
-install. Raise `gpu.worker.resources.limits.memory` on larger clusters, or if
-the worker is `OOMKilled` at startup.
-
 The GPU worker needs a worker image from a platform release with the GPU
 collector. The chart passes `--gpu-collector-only` as a container argument as
 well as through `SERVICE_GPU_COLLECTOR_ONLY`. An older worker image rejects the
 unknown flag and exits before starting (with status 0, so the pod shows
 `Completed` and then `CrashLoopBackOff`) instead of running as a second full
 worker.
+
+#### Sizing the GPU worker
+
+The GPU worker watches every pod in the cluster, not only GPU pods, because
+GPU pods can run in any namespace. Its pod informer decodes the whole first
+list of pods before trimming each object, so memory peaks at startup and on
+every relist, well above steady state. The default limit of `2Gi` (request
+`512Mi`) is sized for a cluster of about 30,000 pods; that peak has not been
+measured at that scale, so watch the worker's memory after install. Raise
+`gpu.worker.resources.limits.memory` on larger clusters, or if the worker is
+`OOMKilled` at startup.
 
 ### Extra objects
 
