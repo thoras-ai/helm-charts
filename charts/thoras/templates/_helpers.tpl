@@ -1153,3 +1153,20 @@ so fall back to the default; an explicit 0 must still render as "0".
 {{- $warmup := .Values.thorasForecast.podEligibilityMaxWarmup -}}
 {{- if kindIs "invalid" $warmup -}}2h{{- else -}}{{ toString $warmup }}{{- end -}}
 {{- end }}
+
+{{/*
+Port of gpu.prometheus.url, for the GPU worker's NetworkPolicy egress: the
+explicit port, else 443 for https and 80 for http. Empty when the URL is empty.
+Fails on a URL that is not http(s) with a host.
+*/}}
+{{- define "thoras.gpuPrometheusPort" -}}
+{{- $url := dig "prometheus" "url" "" (.Values.gpu | default dict) -}}
+{{- if $url -}}
+{{- $u := urlParse $url -}}
+{{- if not (and (has $u.scheme (list "http" "https")) $u.host) -}}
+{{- fail (printf "gpu.prometheus.url must be an http:// or https:// URL with a host, such as http://prometheus-server.monitoring.svc:9090; got %q" $url) -}}
+{{- end -}}
+{{- $port := regexFind "[0-9]+$" (regexFind ":[0-9]+$" $u.host) -}}
+{{- if $port -}}{{ $port }}{{- else if eq $u.scheme "https" -}}443{{- else -}}80{{- end -}}
+{{- end -}}
+{{- end }}

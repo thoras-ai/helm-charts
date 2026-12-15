@@ -796,6 +796,45 @@ thorasWorker:
   extraEgressRules: []
   extraIngressRules: []
 
+# GPU data collection. When enabled, a separate `thoras-gpu-worker` Deployment
+# (the worker image, running only GPU collection) records raw GPU node, pod,
+# Karpenter and event data, plus DCGM exporter and Triton series from
+# Prometheus, into the Thoras database. It never writes to the Kubernetes API:
+# its ClusterRole grants only get, list and watch, cluster-wide even with
+# rbac.namespaces. Needs a worker image from a platform release with the GPU
+# collector: an older image ignores the GPU settings and runs this Deployment
+# as a second full worker, so don't enable it before that release.
+gpu:
+  enabled: false
+  prometheus:
+    # Prometheus HTTP API base URL holding DCGM exporter and Triton series,
+    # such as http://prometheus-server.monitoring.svc:9090. Empty skips those
+    # collectors; Kubernetes data is still collected. With
+    # networkPolicy.enabled, the GPU worker may reach this URL's port.
+    url: ""
+  # How often each GPU collector runs, as a Go duration.
+  collectionInterval: 60s
+  # How long GPU rows are kept before the GPU worker deletes them, as a Go
+  # duration. 1440h is 60 days.
+  retention: 1440h
+  worker:
+    replicas: 1
+    # Resources for the GPU worker container. Its pod informer covers every
+    # pod in the cluster, so raise memory on large clusters.
+    resources:
+      requests:
+        cpu: 100m
+        memory: 256Mi
+      limits:
+        memory: 1Gi
+    # Merged over the global nodeSelector; these keys win.
+    nodeSelector: {}
+    # Added to the global tolerations.
+    tolerations: []
+    # Extra NetworkPolicy egress rules for the GPU worker, such as a proxy in
+    # front of Prometheus.
+    extraEgressRules: []
+
 # Leader-elected controller that seeds the credentials you did not supply into
 # the `thoras-config-controller` Secret, migrates pre-5.0 chart-generated
 # values into it, and rolls dependent workloads when watched config changes.

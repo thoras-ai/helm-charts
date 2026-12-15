@@ -249,3 +249,20 @@ tests:
       thorasOperator.grouping: null
     asserts:
       - notFailedTemplate: {}
+
+  - it: All templates render when the gpu block is missing from stored values
+    set:
+      networkPolicy.enabled: true
+      serviceMonitor.enabled: true
+      gpu: null
+    asserts:
+      - notFailedTemplate: {}
+
+  - it: All templates render with gpu on when only gpu.enabled is in stored values
+    set:
+      networkPolicy.enabled: true
+      serviceMonitor.enabled: true
+      gpu:
+        enabled: true
+    asserts:
+      - notFailedTemplate: {}

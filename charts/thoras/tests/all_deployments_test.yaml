@@ -14,6 +14,8 @@ set:
     enabled: true
     endpoint: https://telemetry.example.com/v1/ingest
     token: hunter2
+  gpu:
+    enabled: true
 tests:
   - it: Object type correct
     asserts:

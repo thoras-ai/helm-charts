@@ -1,0 +1,466 @@
+suite: GPU worker
+templates:
+  - gpu-worker/deployment.yaml
+  - gpu-worker/service-account.yaml
+  - gpu-worker/rbac.yaml
+  - gpu-worker/service.yaml
+  - gpu-worker/service-monitor.yaml
+  - gpu-worker/network-policy.yaml
+  - worker/deployment.yaml
+release:
+  namespace: thoras
+tests:
+  # Flag-off parity: with gpu.enabled false the chart must render exactly what
+  # it rendered before the GPU worker existed.
+  - it: Renders no GPU worker objects by default
+    set:
+      networkPolicy.enabled: true
+      serviceMonitor.enabled: true
+    templates:
+      - gpu-worker/deployment.yaml
+      - gpu-worker/service-account.yaml
+      - gpu-worker/rbac.yaml
+      - gpu-worker/service.yaml
+      - gpu-worker/service-monitor.yaml
+      - gpu-worker/network-policy.yaml
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: Renders no GPU worker objects when the gpu block is missing from stored values
+    set:
+      gpu: null
+      networkPolicy.enabled: true
+      serviceMonitor.enabled: true
+    templates:
+      - gpu-worker/deployment.yaml
+      - gpu-worker/service-account.yaml
+      - gpu-worker/rbac.yaml
+      - gpu-worker/service.yaml
+      - gpu-worker/service-monitor.yaml
+      - gpu-worker/network-policy.yaml
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: Runs the worker image with only GPU collection on
+    set:
+      gpu.enabled: true
+      gpu.prometheus.url: http://prometheus-server.monitoring.svc:9090
+      gpu.collectionInterval: 30s
+      gpu.retention: 720h
+    template: gpu-worker/deployment.yaml
+    asserts:
+      - isKind:
+          of: Deployment
+      - equal:
+          path: metadata.name
+          value: thoras-gpu-worker
+      - equal:
+          path: spec.template.spec.serviceAccountName
+          value: thoras-gpu-worker
+      - equal:
+          path: spec.template.spec.containers[0].command
+          value: ["/app/worker"]
+      - matchRegex:
+          path: spec.template.spec.containers[0].image
+          pattern: /services:4\.139\.0$
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: SERVICE_ENABLE_GPU_COLLECTOR, value: "true"}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: SERVICE_GPU_COLLECTOR_ONLY, value: "true"}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: SERVICE_GPU_PROMETHEUS_URL, value: "http://prometheus-server.monitoring.svc:9090"}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: SERVICE_GPU_COLLECTION_INTERVAL, value: "30s"}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: SERVICE_GPU_RETENTION, value: "720h"}
+
+  - it: Uses the worker image tag override
+    set:
+      gpu.enabled: true
+      thorasWorker.imageTag: 9.9.9
+    template: gpu-worker/deployment.yaml
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].image
+          pattern: /services:9\.9\.9$
+
+  - it: Connects to the database the way the main worker does
+    set:
+      gpu.enabled: true
+    template: gpu-worker/deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: DATABASE_HOST
+            valueFrom:
+              secretKeyRef:
+                name: thoras-config-controller
+                key: timescale-dsn
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: SERVICE_POSTGRESQL_DSN, value: "$(DATABASE_HOST)/thoras"}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: SERVICE_POSTGRESQL_MAX_CONNS, value: "20"}
+
+  - it: Runs as non-root with no privilege escalation and all capabilities dropped
+    set:
+      gpu.enabled: true
+    template: gpu-worker/deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.securityContext
+          value:
+            runAsNonRoot: true
+            runAsUser: 65534
+            seccompProfile:
+              type: RuntimeDefault
+      - equal:
+          path: spec.template.spec.containers[0].securityContext
+          value:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+
+  - it: Renders with an empty Prometheus URL and passes it through empty
+    set:
+      gpu.enabled: true
+      gpu.prometheus.url: ""
+      networkPolicy.enabled: true
+    asserts:
+      - notFailedTemplate: {}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: SERVICE_GPU_PROMETHEUS_URL, value: ""}
+        template: gpu-worker/deployment.yaml
+      - equal:
+          path: spec.egress
+          value:
+            - to:
+                - podSelector: {}
+            - ports:
+                - port: 443
+                  protocol: TCP
+                - port: 6443
+                  protocol: TCP
+            - to:
+                - namespaceSelector:
+                    matchLabels:
+                      kubernetes.io/metadata.name: kube-system
+                  podSelector:
+                    matchLabels:
+                      k8s-app: kube-dns
+              ports:
+                - port: 53
+                  protocol: UDP
+                - port: 53
+                  protocol: TCP
+        template: gpu-worker/network-policy.yaml
+
+  - it: Defaults every GPU setting when stored values hold only gpu.enabled
+    set:
+      gpu:
+        enabled: true
+    template: gpu-worker/deployment.yaml
+    asserts:
+      - equal:
+          path: spec.replicas
+          value: 1
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: SERVICE_GPU_PROMETHEUS_URL, value: ""}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: SERVICE_GPU_COLLECTION_INTERVAL, value: "60s"}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: SERVICE_GPU_RETENTION, value: "1440h"}
+      - equal:
+          path: spec.template.spec.containers[0].resources
+          value:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              memory: 1Gi
+
+  - it: Uses gpu.worker.resources and replicas
+    set:
+      gpu.enabled: true
+      gpu.worker.replicas: 2
+      gpu.worker.resources:
+        requests:
+          cpu: 500m
+          memory: 2Gi
+        limits:
+          memory: 4Gi
+    template: gpu-worker/deployment.yaml
+    asserts:
+      - equal:
+          path: spec.replicas
+          value: 2
+      - equal:
+          path: spec.template.spec.containers[0].resources
+          value:
+            requests:
+              cpu: 500m
+              memory: 2Gi
+            limits:
+              memory: 4Gi
+
+  - it: Merges gpu.worker.nodeSelector over the global one and adds its tolerations to the global ones
+    set:
+      gpu.enabled: true
+      nodeSelector:
+        pool: system
+        zone: a
+      tolerations:
+        - {key: global, operator: Exists}
+      gpu.worker.nodeSelector:
+        pool: gpu-tools
+      gpu.worker.tolerations:
+        - {key: gpu, operator: Exists, effect: NoSchedule}
+    template: gpu-worker/deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.nodeSelector
+          value:
+            pool: gpu-tools
+            zone: a
+      - equal:
+          path: spec.template.spec.tolerations
+          value:
+            - {key: global, operator: Exists}
+            - {key: gpu, operator: Exists, effect: NoSchedule}
+
+  - it: Never turns GPU collection on in the main worker
+    set:
+      gpu.enabled: true
+    template: worker/deployment.yaml
+    asserts:
+      - notExists:
+          path: spec.template.spec.containers[0].env[?(@.name == "SERVICE_ENABLE_GPU_COLLECTOR")]
+      - notExists:
+          path: spec.template.spec.containers[0].env[?(@.name == "SERVICE_GPU_COLLECTOR_ONLY")]
+
+  - it: Gives the GPU worker its own ServiceAccount
+    set:
+      gpu.enabled: true
+    template: gpu-worker/service-account.yaml
+    asserts:
+      - isKind:
+          of: ServiceAccount
+      - equal:
+          path: metadata.name
+          value: thoras-gpu-worker
+      - equal:
+          path: metadata.namespace
+          value: thoras
+
+  - it: Grants only get, list and watch on nodes, pods, events, NodeClaims and NodePools
+    set:
+      gpu.enabled: true
+    template: gpu-worker/rbac.yaml
+    documentIndex: 0
+    asserts:
+      - isKind:
+          of: ClusterRole
+      - equal:
+          path: rules
+          value:
+            - apiGroups: [""]
+              resources: [nodes, pods, events]
+              verbs: [get, list, watch]
+            - apiGroups: [events.k8s.io]
+              resources: [events]
+              verbs: [get, list, watch]
+            - apiGroups: [karpenter.sh]
+              resources: [nodeclaims, nodepools]
+              verbs: [get, list, watch]
+
+  - it: Has no write verb or wildcard anywhere in the GPU RBAC, even with rbac.namespaces
+    set:
+      gpu.enabled: true
+      rbac.namespaces: [team-a]
+    template: gpu-worker/rbac.yaml
+    asserts:
+      - hasDocuments:
+          count: 2
+      - lengthEqual:
+          path: rules
+          count: 3
+        documentIndex: 0
+      - equal:
+          path: rules[0].verbs
+          value: [get, list, watch]
+        documentIndex: 0
+      - equal:
+          path: rules[1].verbs
+          value: [get, list, watch]
+        documentIndex: 0
+      - equal:
+          path: rules[2].verbs
+          value: [get, list, watch]
+        documentIndex: 0
+      - notExists:
+          path: rules
+        documentIndex: 1
+
+  - it: Binds the read-only ClusterRole to the GPU worker ServiceAccount only, even with rbac.namespaces
+    set:
+      gpu.enabled: true
+      rbac.namespaces: [team-a]
+    template: gpu-worker/rbac.yaml
+    documentIndex: 1
+    asserts:
+      - isKind:
+          of: ClusterRoleBinding
+      - equal:
+          path: roleRef
+          value:
+            apiGroup: rbac.authorization.k8s.io
+            kind: ClusterRole
+            name: thoras-gpu-worker
+      - equal:
+          path: subjects
+          value:
+            - kind: ServiceAccount
+              name: thoras-gpu-worker
+              namespace: thoras
+
+  - it: Lets the GPU worker reach the Prometheus URL's port
+    set:
+      gpu.enabled: true
+      gpu.prometheus.url: http://prometheus-server.monitoring.svc:9090
+      networkPolicy.enabled: true
+    template: gpu-worker/network-policy.yaml
+    asserts:
+      - isKind:
+          of: NetworkPolicy
+      - equal:
+          path: spec.podSelector.matchLabels
+          value:
+            app: thoras-gpu-worker
+      - contains:
+          path: spec.egress
+          content:
+            ports:
+              - port: 9090
+                protocol: TCP
+
+  - it: Defaults the Prometheus port from the URL scheme
+    set:
+      gpu.enabled: true
+      gpu.prometheus.url: https://prometheus.example.com/api
+      networkPolicy.enabled: true
+    template: gpu-worker/network-policy.yaml
+    asserts:
+      - contains:
+          path: spec.egress
+          content:
+            ports:
+              - port: 443
+                protocol: TCP
+
+  - it: Defaults the Prometheus port to 80 for http
+    set:
+      gpu.enabled: true
+      gpu.prometheus.url: http://prometheus.monitoring.svc
+      networkPolicy.enabled: true
+    template: gpu-worker/network-policy.yaml
+    asserts:
+      - contains:
+          path: spec.egress
+          content:
+            ports:
+              - port: 80
+                protocol: TCP
+
+  - it: Lets the GPU worker reach the Prometheus port under Cilium
+    set:
+      gpu.enabled: true
+      gpu.prometheus.url: http://prometheus-server.monitoring.svc:9090
+      networkPolicy.enabled: true
+      networkPolicy.flavor: cilium
+    template: gpu-worker/network-policy.yaml
+    asserts:
+      - isKind:
+          of: CiliumNetworkPolicy
+      - contains:
+          path: spec.egress
+          content:
+            toEntities: [all]
+            toPorts:
+              - ports:
+                  - port: "9090"
+                    protocol: TCP
+
+  - it: Appends gpu.worker.extraEgressRules
+    set:
+      gpu.enabled: true
+      networkPolicy.enabled: true
+      gpu.worker.extraEgressRules:
+        - to:
+            - ipBlock: {cidr: 10.0.0.10/32}
+          ports:
+            - {port: 3128, protocol: TCP}
+    template: gpu-worker/network-policy.yaml
+    asserts:
+      - contains:
+          path: spec.egress
+          content:
+            to:
+              - ipBlock: {cidr: 10.0.0.10/32}
+            ports:
+              - {port: 3128, protocol: TCP}
+
+  - it: Fails on a Prometheus URL that is not http or https
+    set:
+      gpu.enabled: true
+      gpu.prometheus.url: prometheus-server:9090
+    template: gpu-worker/deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "gpu.prometheus.url must be an http:// or https:// URL with a host"
+
+  - it: Renders a ServiceMonitor only with serviceMonitor.enabled
+    set:
+      gpu.enabled: true
+      serviceMonitor.enabled: true
+    template: gpu-worker/service-monitor.yaml
+    asserts:
+      - isKind:
+          of: ServiceMonitor
+      - equal:
+          path: spec.selector.matchLabels
+          value:
+            app: thoras-gpu-worker
+
+  - it: Renders no ServiceMonitor without serviceMonitor.enabled
+    set:
+      gpu.enabled: true
+    template: gpu-worker/service-monitor.yaml
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: Exposes the metrics port on a Service selecting the GPU worker
+    set:
+      gpu.enabled: true
+    template: gpu-worker/service.yaml
+    asserts:
+      - equal:
+          path: spec.selector
+          value:
+            app: thoras-gpu-worker
+      - equal:
+          path: spec.ports[0].port
+          value: 9102

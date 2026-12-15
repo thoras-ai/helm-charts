@@ -936,6 +936,38 @@ but the list breaks on the next new node:
 kubectl get nodes -o jsonpath='{range .items[*]}{.metadata.annotations.projectcalico\.org/IPv4VXLANTunnelAddr}{"\n"}{end}'
 ```
 
+### GPU data collection
+
+Set `gpu.enabled: true` to run `thoras-gpu-worker`, a separate Deployment of
+the worker image that runs only GPU collection. It records GPU node, pod,
+Karpenter NodeClaim and NodePool, and event data from the Kubernetes API, plus
+DCGM exporter and Triton series from Prometheus, into the Thoras database. The
+main worker never runs GPU collection. Rows older than `gpu.retention` are
+deleted by the GPU worker.
+
+```yaml
+gpu:
+  enabled: true
+  prometheus:
+    url: http://prometheus-server.monitoring.svc:9090
+```
+
+The GPU worker never writes to the Kubernetes API. Its own ServiceAccount is
+bound to a ClusterRole with only `get`, `list` and `watch` on `nodes`, `pods`
+and `events`, `events.k8s.io` `events`, and `karpenter.sh` `nodeclaims` and
+`nodepools`. The role is cluster-wide even with `rbac.namespaces`, since GPU
+nodes are cluster-scoped and GPU pods can run in any namespace.
+
+With `gpu.prometheus.url` empty, the DCGM and Triton collectors are skipped and
+Kubernetes data is still collected. With `networkPolicy.enabled`, the GPU
+worker's policy allows egress to the URL's port (its explicit port, else `443`
+for `https` and `80` for `http`) at any address, since a policy can't match a
+hostname. Add narrower or extra rules with `gpu.worker.extraEgressRules`.
+
+The GPU worker needs a worker image from a platform release with the GPU
+collector. An older image ignores the GPU settings and runs `thoras-gpu-worker`
+as a second full worker, so don't enable it before that release.
+
 ### Extra objects
 
 `extraObjects` deploys arbitrary manifests alongside Thoras, e.g. an
@@ -1237,6 +1269,20 @@ cmctl renew thoras-timescale-tls -n thoras   # or: kubectl delete secret thoras-
 | thorasWorker.curClusterName                          | String  | ""            | EKS cluster name whose CUR rows to ingest. Empty uses the cluster named by `costExplorerFilter` when it is an `aws:eks:cluster-name` tag, then node labels |
 | thorasWorker.metricCollectionMaxWorkers              | Number  | 100           | Maximum concurrent workers for the `metric_collection` River queue. Lower to reduce DB write pressure on large clusters (~6000+ ASTs) |
 | thorasWorker.metricCollectionPoolThreshold           | Number  | 0             | DB pool utilization ratio (0 < x < 1) above which metric collection jobs wait for headroom. 0 disables the gate. Recommended value for large clusters (~6000+ ASTs) is 0.75 |
+
+### GPU Collection
+
+| Key                            | Type    | Default                                                      | Description |
+| ------------------------------ | ------- | ------------------------------------------------------------ | ----------- |
+| gpu.enabled                    | Boolean | false                                                        | Run the `thoras-gpu-worker` Deployment, its ServiceAccount, a read-only ClusterRole and binding, a Service, and with `networkPolicy.enabled` a NetworkPolicy. Off renders none of them |
+| gpu.prometheus.url             | String  | ""                                                           | Prometheus HTTP API base URL holding DCGM exporter and Triton series. Must be `http://` or `https://` with a host. Empty skips those collectors |
+| gpu.collectionInterval         | String  | 60s                                                          | How often each GPU collector runs, as a Go duration |
+| gpu.retention                  | String  | 1440h                                                        | How long GPU rows are kept before the GPU worker deletes them, as a Go duration (1440h is 60 days) |
+| gpu.worker.replicas            | Number  | 1                                                            | Number of `thoras-gpu-worker` replicas |
+| gpu.worker.resources           | Object  | requests `cpu: 100m`, `memory: 256Mi`; limits `memory: 1Gi`  | Resources for the GPU worker container. Its pod informer covers every pod in the cluster, so raise memory on large clusters |
+| gpu.worker.nodeSelector        | Object  | {}                                                           | Merged over the global `nodeSelector`; these keys win |
+| gpu.worker.tolerations         | Array   | []                                                           | Added to the global `tolerations` |
+| gpu.worker.extraEgressRules    | Array   | []                                                           | Extra NetworkPolicy egress rules for the GPU worker, such as a proxy in front of Prometheus |
 
 ### Thoras Config Controller
 
