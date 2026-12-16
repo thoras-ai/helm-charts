@@ -13,6 +13,9 @@ metadata:
     {{- include "thoras.resourceLabels" (dict "root" .) | nindent 4 }}
 spec:
   replicas: {{ dig "replicas" 1 $w }}
+  {{- /* Recreate, so an upgrade never runs two collectors at once. */}}
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app: thoras-gpu-worker
@@ -134,9 +137,10 @@ spec:
           periodSeconds: 10
           failureThreshold: 30
           timeoutSeconds: 2
+        {{- /* Only readiness uses /ready, which fails while passes are not reaching the database: a restart cannot fix that, and /health ignores the database. */}}
         readinessProbe:
           httpGet:
-            path: /health
+            path: /ready
             port: http-metrics
           periodSeconds: 10
           failureThreshold: 3

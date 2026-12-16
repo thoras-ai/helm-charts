@@ -191,10 +191,17 @@ tests:
                   protocol: TCP
         template: gpu-worker/network-policy.yaml
 
+  # Nulls remove the chart defaults, as --reuse-values does for a block that
+  # predates the chart.
   - it: Defaults every GPU setting when stored values hold only gpu.enabled
     set:
       gpu:
         enabled: true
+        prometheus: null
+        collectionInterval: null
+        retention: null
+        maxStorageMB: null
+        worker: null
     template: gpu-worker/deployment.yaml
     asserts:
       - equal:
@@ -226,6 +233,24 @@ tests:
               memory: 512Mi
             limits:
               memory: 2Gi
+
+  - it: Recreates the pod on upgrade, gates readiness on /ready, and keeps startup and liveness on /health
+    set:
+      gpu.enabled: true
+    template: gpu-worker/deployment.yaml
+    asserts:
+      - equal:
+          path: spec.strategy
+          value: {type: Recreate}
+      - equal:
+          path: spec.template.spec.containers[0].startupProbe.httpGet
+          value: {path: /health, port: http-metrics}
+      - equal:
+          path: spec.template.spec.containers[0].readinessProbe.httpGet
+          value: {path: /ready, port: http-metrics}
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe.httpGet
+          value: {path: /health, port: http-metrics}
 
   - it: Defaults the interval, storage cap and pool size when stored values predate them
     set:

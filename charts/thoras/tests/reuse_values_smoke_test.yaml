@@ -264,5 +264,10 @@ tests:
       serviceMonitor.enabled: true
       gpu:
         enabled: true
+        prometheus: null
+        collectionInterval: null
+        retention: null
+        maxStorageMB: null
+        worker: null
     asserts:
       - notFailedTemplate: {}

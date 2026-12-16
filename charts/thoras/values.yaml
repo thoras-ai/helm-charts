@@ -837,11 +837,11 @@ gpu:
     # Keep at 1: each replica runs every GPU collector, so more replicas
     # store duplicate rows unless the worker image coordinates them.
     replicas: 1
-    # Resources for the GPU worker container. Its pod informer lists every
-    # pod in the cluster and decodes the whole first list before trimming it,
-    # so memory peaks at startup. The 2Gi limit is sized for a cluster of
-    # about 30,000 pods; raise it on larger ones, or if the worker is
-    # OOMKilled at startup. See "Sizing the GPU worker" in the README.
+    # Resources for the GPU worker container. It lists every pod in the
+    # cluster at startup and on each relist, so memory peaks then. The 2Gi
+    # limit is sized for a cluster of about 30,000 pods; raise it on larger
+    # ones, or if the worker is OOMKilled at startup. See "Sizing the GPU
+    # worker" in the README.
     resources:
       requests:
         cpu: 100m
