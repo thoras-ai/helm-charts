@@ -71,18 +71,15 @@ spec:
         env:
           - name: SERVICE_SYSTEM_CONFIG_PATH
             value: /app/system-config/system-config.yaml
-          {{- $dsn := include "thoras.timescaleDsnRef" . | fromYaml }}
-          - name: DATABASE_HOST
+          {{- /* The GPU database only: this worker never connects to the Thoras database. */}}
+          {{- $dsn := include "thoras.secretRef" (dict "root" . "name" "gpu-timescale-dsn") | fromYaml }}
+          - name: GPU_DATABASE_HOST
             valueFrom:
               secretKeyRef:
                 name: {{ $dsn.name }}
                 key: {{ $dsn.key }}
           - name: SERVICE_POSTGRESQL_DSN
-          {{- if include "thoras.externalTimescaleEnabled" . }}
-            value: "$(DATABASE_HOST)"
-          {{- else }}
-            value: "$(DATABASE_HOST)/thoras{{ include "thoras.timescaleDsnParams" . }}"
-          {{- end }}
+            value: "$(GPU_DATABASE_HOST)/{{ include "thoras.gpuDatabaseDbName" . }}{{ include "thoras.timescaleDsnParams" . }}"
           - name: SERVICE_POSTGRESQL_MAX_CONNS
             value: {{ dig "postgresqlMaxConns" 4 $w | int | quote }}
           - name: SERVICE_POSTGRESQL_MAX_CONN_IDLE_TIME
@@ -111,6 +108,8 @@ spec:
                 fieldPath: metadata.name
           - name: SERVICE_SHOULD_MIGRATE_ON_START
             value: "true"
+          - name: SERVICE_MIGRATIONS_DIR
+            value: ./db/migrations-gpu
           - name: SERVICE_TIMESCALE_EXTENSION_VERSION
             value: {{ .Values.metricsCollector.timescale.extensionVersion | quote }}
           - name: SERVICE_ENABLE_GPU_COLLECTOR

@@ -75,6 +75,16 @@ spec:
           {{- else }}
             value: "$(DATABASE_HOST)/thoras{{ include "thoras.timescaleDsnParams" . }}"
           {{- end }}
+          {{- if (.Values.gpu | default dict).enabled }}
+          {{- $gpuDsn := include "thoras.secretRef" (dict "root" . "name" "gpu-timescale-dsn") | fromYaml }}
+          - name: GPU_DATABASE_HOST
+            valueFrom:
+              secretKeyRef:
+                name: {{ $gpuDsn.name }}
+                key: {{ $gpuDsn.key }}
+          - name: SERVICE_GPU_POSTGRESQL_DSN
+            value: "$(GPU_DATABASE_HOST)/{{ include "thoras.gpuDatabaseDbName" . }}{{ include "thoras.timescaleDsnParams" . }}"
+          {{- end }}
           - name: SERVICE_POSTGRESQL_MAX_CONNS
             value: {{ coalesce .Values.thorasApiServerV2.postgresql.maxConns .Values.postgresql.maxConns | quote }}
           - name: SERVICE_POSTGRESQL_MAX_CONN_IDLE_TIME

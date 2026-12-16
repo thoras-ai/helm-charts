@@ -1,6 +1,7 @@
 suite: All Deployments
 templates:
   - "*/deployment.yaml"
+  - "gpu-worker/database-deployment.yaml"
 set:
   # Enable all deployments
   thorasForecast:

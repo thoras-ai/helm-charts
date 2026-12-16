@@ -64,6 +64,14 @@ spec:
     - {{ $name }}.{{ .Release.Namespace }}
     - {{ $name }}.{{ .Release.Namespace }}.svc
     - {{ $name }}.{{ .Release.Namespace }}.svc.cluster.local
+  {{- /* The GPU database serves the same certificate. */}}
+  {{- if (.Values.gpu | default dict).enabled }}
+  {{- $gpuName := include "thoras.gpuDatabaseName" . }}
+    - {{ $gpuName }}
+    - {{ $gpuName }}.{{ .Release.Namespace }}
+    - {{ $gpuName }}.{{ .Release.Namespace }}.svc
+    - {{ $gpuName }}.{{ .Release.Namespace }}.svc.cluster.local
+  {{- end }}
   issuerRef:
     name: thoras-timescale-ca
     kind: Issuer

@@ -51,6 +51,7 @@ tests:
       gpu.retention: 720h
       gpu.maxStorageMB: 512
       gpu.worker.postgresqlMaxConns: 2
+      thorasVersion: 1.2.3
     template: gpu-worker/deployment.yaml
     asserts:
       - isKind:
@@ -69,7 +70,7 @@ tests:
           value: ["--gpu-collector-only"]
       - matchRegex:
           path: spec.template.spec.containers[0].image
-          pattern: /services:4\.139\.0$
+          pattern: /services:1\.2\.3$
       - contains:
           path: spec.template.spec.containers[0].env
           content: {name: SERVICE_ENABLE_GPU_COLLECTOR, value: "true"}
@@ -102,7 +103,7 @@ tests:
           path: spec.template.spec.containers[0].image
           pattern: /services:9\.9\.9$
 
-  - it: Connects to the database the way the main worker does
+  - it: Connects only to the GPU database and migrates it from the GPU migrations folder
     set:
       gpu.enabled: true
     template: gpu-worker/deployment.yaml
@@ -110,17 +111,63 @@ tests:
       - contains:
           path: spec.template.spec.containers[0].env
           content:
-            name: DATABASE_HOST
+            name: GPU_DATABASE_HOST
             valueFrom:
               secretKeyRef:
                 name: thoras-config-controller
-                key: timescale-dsn
+                key: gpu-timescale-dsn
       - contains:
           path: spec.template.spec.containers[0].env
-          content: {name: SERVICE_POSTGRESQL_DSN, value: "$(DATABASE_HOST)/thoras"}
+          content: {name: SERVICE_POSTGRESQL_DSN, value: "$(GPU_DATABASE_HOST)/gpu"}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: SERVICE_MIGRATIONS_DIR, value: ./db/migrations-gpu}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: SERVICE_SHOULD_MIGRATE_ON_START, value: "true"}
       - contains:
           path: spec.template.spec.containers[0].env
           content: {name: SERVICE_POSTGRESQL_MAX_CONNS, value: "4"}
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          any: true
+          content: {name: DATABASE_HOST}
+
+  - it: Connects to the GPU database, not the external one, with externalTimescale
+    set:
+      gpu.enabled: true
+      externalTimescale.secretRefName: db-dsn
+      externalTimescale.secretRefKey: dsn
+    template: gpu-worker/deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: SERVICE_POSTGRESQL_DSN, value: "$(GPU_DATABASE_HOST)/gpu"}
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          any: true
+          content:
+            valueFrom:
+              secretKeyRef: {name: db-dsn, key: dsn}
+
+  - it: Connects to the GPU database over TLS with the bundled database's TLS
+    set:
+      gpu.enabled: true
+      metricsCollector.timescale.tls.enabled: true
+      thorasOperator.webhookCertGen.certManager.enabled: true
+    template: gpu-worker/deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: SERVICE_POSTGRESQL_DSN, value: "$(GPU_DATABASE_HOST)/gpu?sslmode=verify-full&sslrootcert=/etc/thoras/timescale-ca/ca.crt"}
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: timescale-ca
+            secret:
+              secretName: thoras-timescale-tls
+              items:
+                - {key: ca.crt, path: ca.crt}
 
   - it: Keeps its own connection pool size when the main worker's is raised
     set:
@@ -522,7 +569,7 @@ tests:
             ports:
               - {port: 3128, protocol: TCP}
 
-  - it: Adds the main worker's extraEgressRules with an external database
+  - it: Leaves out the main worker's extraEgressRules with an external database
     set:
       gpu.enabled: true
       networkPolicy.enabled: true
@@ -532,51 +579,15 @@ tests:
             - ipBlock: {cidr: 10.0.0.20/32}
           ports:
             - {port: 5432, protocol: TCP}
-      gpu.worker.extraEgressRules:
-        - to:
-            - ipBlock: {cidr: 10.0.0.10/32}
-          ports:
-            - {port: 3128, protocol: TCP}
     template: gpu-worker/network-policy.yaml
     asserts:
-      - contains:
+      - notContains:
           path: spec.egress
           content:
             to:
               - ipBlock: {cidr: 10.0.0.20/32}
             ports:
               - {port: 5432, protocol: TCP}
-      - contains:
-          path: spec.egress
-          content:
-            to:
-              - ipBlock: {cidr: 10.0.0.10/32}
-            ports:
-              - {port: 3128, protocol: TCP}
-
-  - it: Adds the main worker's extraEgressRules with an external database from a Secret under Cilium
-    set:
-      gpu.enabled: true
-      networkPolicy.enabled: true
-      networkPolicy.flavor: cilium
-      externalTimescale.secretRefName: db-dsn
-      externalTimescale.secretRefKey: dsn
-      thorasWorker.extraEgressRules:
-        - toFQDNs:
-            - matchName: db.example.com
-          toPorts:
-            - ports:
-                - {port: "5432", protocol: TCP}
-    template: gpu-worker/network-policy.yaml
-    asserts:
-      - contains:
-          path: spec.egress
-          content:
-            toFQDNs:
-              - matchName: db.example.com
-            toPorts:
-              - ports:
-                  - {port: "5432", protocol: TCP}
 
   - it: Leaves out the main worker's extraEgressRules with the bundled database
     set:

@@ -224,6 +224,7 @@ Almost every secret/credential is configured via the chart one of three ways, in
 | Dashboard cookie secret    | `thorasDashboard.auth.htpasswd.existingSecret.{secretName,cookieSecretKey}` | `thorasDashboard.auth.htpasswd.cookieSecret` |
 | TimescaleDB DSN            | `externalTimescale.{secretRefName,secretRefKey}`                            | `externalTimescale.dsn`                      |
 | TimescaleDB password       | — (bundled database only)                                                   | — (not configurable)                         |
+| GPU database password, DSN | Not configurable (seeded with `gpu.enabled`)                                | Not configurable                             |
 | Slack webhook              | `slackWebhookUrlSecretRef{Name,Key}`                                        | `slackWebhookUrl`                            |
 | Cloud-sync cluster key     | `cloudSync.clusterKeySecretRef{Name,Key}`                                   | `cloudSync.clusterKey`                       |
 | Cloud-sync join secret     | `cloudSync.joinSecretSecretRef{Name,Key}`                                   | `cloudSync.joinSecret`                       |
@@ -941,9 +942,10 @@ kubectl get nodes -o jsonpath='{range .items[*]}{.metadata.annotations.projectca
 Set `gpu.enabled: true` to run `thoras-gpu-worker`, a separate Deployment of
 the worker image that runs only GPU collection. It records GPU node, pod,
 Karpenter NodeClaim and NodePool, and event data from the Kubernetes API, plus
-DCGM exporter and Triton series from Prometheus, into the Thoras database. The
-main worker never runs GPU collection. Rows older than `gpu.retention` are
-deleted by the GPU worker.
+DCGM exporter and Triton series from Prometheus, into the GPU database,
+`thoras-gpu-database`, a TimescaleDB of its own rather than the Thoras
+database. The main worker never runs GPU collection. Rows older than
+`gpu.retention` are deleted by the GPU worker.
 
 ```yaml
 gpu:
@@ -962,14 +964,46 @@ With `gpu.prometheus.url` empty, the DCGM and Triton collectors are skipped and
 Kubernetes data is still collected. With `networkPolicy.enabled`, the GPU
 worker's policy allows egress to the URL's port (its explicit port, else `443`
 for `https` and `80` for `http`) at any address, since a policy can't match a
-hostname. Add narrower or extra rules with `gpu.worker.extraEgressRules`. With
-`externalTimescale`, the policy also takes `thorasWorker.extraEgressRules`,
-where the main worker's egress to the database lives, so both workers reach it
-through the same rules.
+hostname. Add narrower or extra rules with `gpu.worker.extraEgressRules`.
 
-The GPU worker has its own database connection pool,
-`gpu.worker.postgresqlMaxConns` (default `4`), rather than the main worker's
-`thorasWorker.postgresql.maxConns` or `postgresql.maxConns`.
+#### The GPU database
+
+GPU data never goes to the Thoras database, so a full GPU store can't fill
+the disk the other components depend on, and installs without `gpu.enabled`
+get no GPU tables. `thoras-gpu-database` is a single-replica Deployment
+(`Recreate`) of the same TimescaleDB image, tag, pull policy and security
+context as the bundled metrics-collector database, so there is no new image to
+approve. It stores its data on a PVC, `thoras-gpu-database-data`, never an
+`emptyDir`, and is reached through the `thoras-gpu-database` Service on port
+`5432`.
+
+- **Credentials.** config-controller seeds its password and DSN into the
+  `thoras-config-controller` Secret, as `gpu-timescale-password` and
+  `gpu-timescale-dsn`, once, and never rotates them. The GPU worker and the
+  api-server read the DSN; the GPU worker no longer references the Thoras
+  database's credentials.
+- **Migrations.** The GPU worker migrates the GPU database on start from
+  `./db/migrations-gpu` in the worker image (`SERVICE_MIGRATIONS_DIR`). The
+  api-server reads GPU data for diagnostics bundles through
+  `SERVICE_GPU_POSTGRESQL_DSN`, set only with `gpu.enabled`.
+- **Connection pool.** The GPU worker's pool is `gpu.worker.postgresqlMaxConns`
+  (default `4`), rather than the main worker's
+  `thorasWorker.postgresql.maxConns` or `postgresql.maxConns`.
+- **NetworkPolicy.** With `networkPolicy.enabled`, the GPU database admits only
+  the GPU worker and the api-server, on `5432`, in both flavors.
+- **TLS.** With `metricsCollector.timescale.tls.enabled`, the GPU database
+  serves the bundled database's server certificate, which then also carries
+  the `thoras-gpu-database` Service's names, and its clients connect with the
+  same `sslmode`.
+- **Other bundled-database settings.** `metricsCollector.disruptionProtection`
+  applies to it too. `metricsCollector.timescale.config` and `walRecovery` do
+  not. With `externalTimescale`, the GPU database still runs in the cluster;
+  there is no external GPU database option. `fips.enabled` fails the render,
+  since the TimescaleDB image has no FIPS build.
+- **Turning it off.** Setting `gpu.enabled` back to `false` deletes the GPU
+  worker and GPU database Deployments, and the PVC with all GPU data, as does
+  `helm uninstall`. The Thoras database is untouched either way. Export
+  diagnostics first if you need the data.
 
 #### Sizing the database
 
@@ -984,12 +1018,15 @@ the GPU tables: above it the GPU worker pauses sampling and event and
 inventory writes, keeps running and records the pause, and resumes once
 retention or compression brings the tables back under.
 
-The bundled TimescaleDB runs on an `emptyDir`, or with
-`metricsCollector.persistence` on a PVC of 3Gi by default. That is too small
-for a large GPU cluster at the default cap. Before install, either set
-`metricsCollector.persistence.pvcStorageRequestSize` to the existing metrics'
-size plus `gpu.maxStorageMB` with headroom, or lower `gpu.maxStorageMB` to fit.
-An external database needs the same room.
+The GPU database's PVC is sized from the cap unless
+`gpu.database.persistence.size` is set: `gpu.maxStorageMB` plus 50%, rounded
+up to whole Gi, so 3Gi at the default. The headroom holds WAL and compression
+work once the tables reach the cap. An explicit size below `gpu.maxStorageMB`
+plus 25% fails the render, as does `gpu.maxStorageMB: 0`, which would leave
+the disk with no cap. Kubernetes grows a PVC only when its StorageClass allows
+expansion and never shrinks one, so before lowering `gpu.maxStorageMB` on an
+install with a derived size, set `gpu.database.persistence.size` to the
+current size.
 
 The GPU worker needs a worker image from a platform release with the GPU
 collector. The chart passes `--gpu-collector-only` as a container argument as
@@ -1314,17 +1351,20 @@ cmctl renew thoras-timescale-tls -n thoras   # or: kubectl delete secret thoras-
 
 | Key                            | Type    | Default                                                      | Description |
 | ------------------------------ | ------- | ------------------------------------------------------------ | ----------- |
-| gpu.enabled                    | Boolean | false                                                        | Run the `thoras-gpu-worker` Deployment, its ServiceAccount, a read-only ClusterRole and binding, a Service, with `serviceMonitor.enabled` a ServiceMonitor, and with `networkPolicy.enabled` a NetworkPolicy. Off renders none of them |
+| gpu.enabled                    | Boolean | false                                                        | Run the `thoras-gpu-worker` Deployment, its ServiceAccount, a read-only ClusterRole and binding, a Service, with `serviceMonitor.enabled` a ServiceMonitor, and with `networkPolicy.enabled` a NetworkPolicy; and the GPU database: the `thoras-gpu-database` Deployment, Service and PVC, with `networkPolicy.enabled` a NetworkPolicy. Off renders none of them, so turning it off deletes the PVC and its data. Fails with `fips.enabled`; see [The GPU database](#the-gpu-database) |
 | gpu.prometheus.url             | String  | ""                                                           | Prometheus HTTP API base URL holding DCGM exporter and Triton series. Must be `http://` or `https://` with a host. Empty skips those collectors |
 | gpu.collectionInterval         | String  | 5m                                                           | How often each GPU collector runs, as a Go duration. See [Sizing the database](#sizing-the-database) |
 | gpu.retention                  | String  | 1440h                                                        | How long GPU rows are kept before the GPU worker deletes them, as a Go duration (1440h is 60 days) |
-| gpu.maxStorageMB               | Number  | 2048                                                         | Total size of the GPU tables, in MB, above which the GPU worker pauses GPU writes until retention or compression brings them back under. The bundled database's default 3Gi PVC is too small for it on a large GPU cluster; see [Sizing the database](#sizing-the-database) |
-| gpu.worker.postgresqlMaxConns  | Number  | 4                                                            | Database connection pool size for the GPU worker, separate from the main worker's |
+| gpu.maxStorageMB               | Number  | 2048                                                         | Total size of the GPU tables, in MB, above which the GPU worker pauses GPU writes until retention or compression brings them back under. Must be above 0. Sizes the GPU database's PVC unless `gpu.database.persistence.size` is set; see [Sizing the database](#sizing-the-database) |
+| gpu.database.persistence.size  | String  | ""                                                           | GPU database PVC size in whole `Mi`, `Gi` or `Ti`, such as `5Gi`. Empty derives `gpu.maxStorageMB` plus 50%, rounded up to whole Gi (3Gi at the default). Fails below `gpu.maxStorageMB` plus 25% |
+| gpu.database.persistence.storageClassName | String | ""                                               | StorageClass for the GPU database PVC. Empty uses the cluster's default |
+| gpu.database.resources         | Object  | requests `cpu: 100m`, `memory: 256Mi`; limits `memory: 512Mi` | Resources for the GPU database container |
+| gpu.worker.postgresqlMaxConns  | Number  | 4                                                            | Connection pool size for the GPU worker on the GPU database, separate from the main worker's |
 | gpu.worker.replicas            | Number  | 1                                                            | Number of `thoras-gpu-worker` replicas. Keep at 1: each replica runs every GPU collector, so more store duplicate rows unless the worker image coordinates them |
 | gpu.worker.resources           | Object  | requests `cpu: 100m`, `memory: 512Mi`; limits `memory: 2Gi`  | Resources for the GPU worker container. Memory peaks at startup, when the worker lists every pod in the cluster; see [Sizing the GPU worker](#sizing-the-gpu-worker) |
 | gpu.worker.nodeSelector        | Object  | {}                                                           | Merged over the global `nodeSelector`; these keys win |
 | gpu.worker.tolerations         | Array   | []                                                           | Added to the global `tolerations` |
-| gpu.worker.extraEgressRules    | Array   | []                                                           | Extra NetworkPolicy egress rules for the GPU worker, such as a proxy in front of Prometheus. With `externalTimescale`, `thorasWorker.extraEgressRules` are added too |
+| gpu.worker.extraEgressRules    | Array   | []                                                           | Extra NetworkPolicy egress rules for the GPU worker, such as a proxy in front of Prometheus |
 | gpu.worker.extraIngressRules   | Array   | []                                                           | Extra NetworkPolicy ingress rules for the GPU worker, such as a Prometheus in another namespace scraping its metrics port |
 
 ### Thoras Config Controller

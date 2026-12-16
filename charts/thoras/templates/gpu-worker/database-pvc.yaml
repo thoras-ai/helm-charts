@@ -1,0 +1,24 @@
+{{- /* Reads go through `default dict` and `dig` so `helm upgrade --reuse-values --set gpu.enabled=true` renders against stored values that predate the gpu block. */}}
+{{- $gpu := .Values.gpu | default dict }}
+{{- if $gpu.enabled }}
+{{- $db := $gpu.database | default dict }}
+{{- $name := include "thoras.gpuDatabaseName" . }}
+{{- /* No helm.sh/resource-policy keep: turning gpu.enabled off or uninstalling deletes the claim and the GPU data on it, as with the bundled database's PVC. */}}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ $name }}-data
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "thoras.resourceLabels" (dict "root" .) | nindent 4 }}
+spec:
+  {{- with dig "persistence" "storageClassName" "" $db }}
+  storageClassName: {{ . }}
+  {{- end }}
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: {{ include "thoras.gpuDatabasePvcSize" . }}
+{{- end }}
