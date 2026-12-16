@@ -979,6 +979,9 @@ bundled database has no new image to approve; one on `externalTimescale` pulls
 that image for the first time. It stores its data on a PVC,
 `thoras-gpu-database-data`, never an `emptyDir`, and is reached through the
 `thoras-gpu-database` Service on port `5432`.
+It runs as its own `thoras-gpu-database` ServiceAccount, which only carries
+the registry pull secret (`imageCredentials.secretRef`, else
+`thoras-secret-registry`): it has no RBAC and the pod mounts no token.
 
 The PVC uses `gpu.database.persistence.storageClassName`, else
 `metricsCollector.persistence.storageClassName`, else the cluster's default
@@ -1375,7 +1378,7 @@ cmctl renew thoras-timescale-tls -n thoras   # or: kubectl delete secret thoras-
 
 | Key                            | Type    | Default                                                      | Description |
 | ------------------------------ | ------- | ------------------------------------------------------------ | ----------- |
-| gpu.enabled                    | Boolean | false                                                        | Run the `thoras-gpu-worker` Deployment, its ServiceAccount, a read-only ClusterRole and binding, a Service, with `serviceMonitor.enabled` a ServiceMonitor, and with `networkPolicy.enabled` a NetworkPolicy; and the GPU database: the `thoras-gpu-database` Deployment, Service and PVC, with `networkPolicy.enabled` a NetworkPolicy. Off renders none of them; turning it off or uninstalling keeps the PVC and its data, which `kubectl delete pvc thoras-gpu-database-data -n <namespace>` removes. Fails with `fips.enabled`; see [The GPU database](#the-gpu-database) |
+| gpu.enabled                    | Boolean | false                                                        | Run the `thoras-gpu-worker` Deployment, its ServiceAccount, a read-only ClusterRole and binding, a Service, with `serviceMonitor.enabled` a ServiceMonitor, and with `networkPolicy.enabled` a NetworkPolicy; and the GPU database: the `thoras-gpu-database` Deployment, ServiceAccount, Service and PVC, with `networkPolicy.enabled` a NetworkPolicy. Off renders none of them; turning it off or uninstalling keeps the PVC and its data, which `kubectl delete pvc thoras-gpu-database-data -n <namespace>` removes. Fails with `fips.enabled`; see [The GPU database](#the-gpu-database) |
 | gpu.prometheus.url             | String  | ""                                                           | Prometheus HTTP API base URL holding DCGM exporter and Triton series. Must be `http://` or `https://` with a host. Empty skips those collectors |
 | gpu.collectionInterval         | String  | 5m                                                           | How often each GPU collector runs, as a Go duration. See [Sizing the database](#sizing-the-database) |
 | gpu.retention                  | String  | 1440h                                                        | How long GPU rows are kept before the GPU worker deletes them, as a Go duration (1440h is 60 days) |
