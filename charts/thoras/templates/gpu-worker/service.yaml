@@ -1,0 +1,19 @@
+{{- if (.Values.gpu | default dict).enabled }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: thoras-gpu-worker
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app: thoras-gpu-worker
+    {{- include "thoras.resourceLabels" (dict "root" .) | nindent 4 }}
+spec:
+  ports:
+  - name: http-metrics
+    port: {{ .Values.thorasWorker.prometheus.port }}
+    protocol: TCP
+    targetPort: {{ .Values.thorasWorker.prometheus.port }}
+  selector:
+    app: thoras-gpu-worker
+{{- end }}

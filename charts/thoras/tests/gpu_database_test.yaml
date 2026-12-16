@@ -1,0 +1,702 @@
+suite: GPU database
+templates:
+  - gpu-worker/database-deployment.yaml
+  - gpu-worker/database-service-account.yaml
+  - gpu-worker/database-service.yaml
+  - gpu-worker/database-pvc.yaml
+  - gpu-worker/database-network-policy.yaml
+  - api-server-v2/deployment.yaml
+  - collector/certificate.yaml
+  - config-controller/configmap.yaml
+  - thoras-helm-values-secret.yaml
+release:
+  namespace: thoras
+tests:
+  # Flag-off parity: with gpu.enabled false the chart must render exactly what
+  # it rendered before the GPU database existed.
+  - it: Renders no GPU database objects by default
+    set:
+      networkPolicy.enabled: true
+    templates:
+      - gpu-worker/database-deployment.yaml
+      - gpu-worker/database-service-account.yaml
+      - gpu-worker/database-service.yaml
+      - gpu-worker/database-pvc.yaml
+      - gpu-worker/database-network-policy.yaml
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: Renders no GPU database objects when the gpu block is missing from stored values
+    set:
+      networkPolicy.enabled: true
+      gpu: null
+    templates:
+      - gpu-worker/database-deployment.yaml
+      - gpu-worker/database-service-account.yaml
+      - gpu-worker/database-service.yaml
+      - gpu-worker/database-pvc.yaml
+      - gpu-worker/database-network-policy.yaml
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: Gives the api-server no GPU database variable by default
+    template: api-server-v2/deployment.yaml
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          any: true
+          content: {name: SERVICE_GPU_POSTGRESQL_DSN}
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          any: true
+          content: {name: GPU_DATABASE_HOST}
+
+  - it: Seeds no GPU database credentials by default
+    template: config-controller/configmap.yaml
+    asserts:
+      - notMatchRegex:
+          path: data["config-controller.yaml"]
+          pattern: gpu-timescale
+
+  - it: Runs a single TimescaleDB with the bundled database's image, tag, pull policy and security context
+    set:
+      gpu.enabled: true
+      metricsCollector.timescale.imageTag: 9.9.9-pg16
+      imagePullPolicy: Always
+    template: gpu-worker/database-deployment.yaml
+    asserts:
+      - isKind:
+          of: Deployment
+      - equal:
+          path: metadata.name
+          value: thoras-gpu-database
+      - equal:
+          path: spec.replicas
+          value: 1
+      - equal:
+          path: spec.strategy.type
+          value: Recreate
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: us-east4-docker.pkg.dev/thoras-registry/platform/timescaledb:9.9.9-pg16
+      - equal:
+          path: spec.template.spec.containers[0].imagePullPolicy
+          value: Always
+      - equal:
+          path: spec.template.spec.securityContext
+          value:
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
+            fsGroup: 1000
+            seccompProfile:
+              type: RuntimeDefault
+      - equal:
+          path: spec.template.spec.containers[0].securityContext
+          value:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+      - equal:
+          path: spec.template.spec.automountServiceAccountToken
+          value: false
+      - lengthEqual:
+          path: spec.template.spec.containers
+          count: 1
+
+  - it: Runs as its own ServiceAccount, which carries the registry pull secret
+    set:
+      gpu.enabled: true
+    template: gpu-worker/database-deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.serviceAccountName
+          value: thoras-gpu-database
+      - equal:
+          path: spec.template.spec.automountServiceAccountToken
+          value: false
+
+  - it: Gives the GPU database a ServiceAccount with the default registry pull secret
+    set:
+      gpu.enabled: true
+    template: gpu-worker/database-service-account.yaml
+    asserts:
+      - hasDocuments:
+          count: 1
+      - isKind:
+          of: ServiceAccount
+      - equal:
+          path: metadata.name
+          value: thoras-gpu-database
+      - equal:
+          path: metadata.namespace
+          value: thoras
+      - equal:
+          path: imagePullSecrets
+          value:
+            - name: thoras-secret-registry
+
+  - it: Gives the GPU database ServiceAccount imageCredentials.secretRef as its pull secret
+    set:
+      gpu.enabled: true
+      imageCredentials.secretRef: custom-registry
+    template: gpu-worker/database-service-account.yaml
+    asserts:
+      - equal:
+          path: imagePullSecrets
+          value:
+            - name: custom-registry
+
+  - it: Takes its password from the seeded GPU credential and stores data on its PVC
+    set:
+      gpu.enabled: true
+    template: gpu-worker/database-deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: POSTGRES_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: thoras-config-controller
+                key: gpu-timescale-password
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: POSTGRES_DB, value: gpu}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: PGDATA, value: /var/lib/share/postgresql}
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: data
+            persistentVolumeClaim:
+              claimName: thoras-gpu-database-data
+      - notContains:
+          path: spec.template.spec.volumes
+          any: true
+          content:
+            emptyDir: {}
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          any: true
+          content:
+            valueFrom:
+              secretKeyRef: {name: thoras-config-controller, key: timescale-password}
+
+  - it: Defaults resources to 100m and 256Mi requested with a 512Mi limit
+    set:
+      gpu.enabled: true
+    template: gpu-worker/database-deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].resources
+          value:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              memory: 512Mi
+
+  - it: Uses gpu.database.resources
+    set:
+      gpu.enabled: true
+      gpu.database.resources:
+        requests: {cpu: 250m, memory: 1Gi}
+        limits: {memory: 2Gi}
+    template: gpu-worker/database-deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].resources
+          value:
+            requests: {cpu: 250m, memory: 1Gi}
+            limits: {memory: 2Gi}
+
+  - it: Keeps the default resources when stored values predate gpu.database
+    set:
+      gpu:
+        enabled: true
+        database: null
+    template: gpu-worker/database-deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].resources
+          value:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              memory: 512Mi
+
+  - it: Probes postgres with pg_isready
+    set:
+      gpu.enabled: true
+    template: gpu-worker/database-deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].readinessProbe.exec.command
+          value: ["pg_isready", "-U", "postgres"]
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe.exec.command
+          value: ["pg_isready", "-U", "postgres"]
+      - equal:
+          path: spec.template.spec.containers[0].startupProbe.exec.command
+          value: ["pg_isready", "-U", "postgres"]
+
+  - it: Applies the bundled database's disruption protection
+    set:
+      gpu.enabled: true
+      metricsCollector.disruptionProtection.clusterAutoscaler: true
+      metricsCollector.disruptionProtection.karpenter: true
+    template: gpu-worker/database-deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.metadata.annotations["cluster-autoscaler.kubernetes.io/safe-to-evict"]
+          value: "false"
+      - equal:
+          path: spec.template.metadata.annotations["karpenter.sh/do-not-disrupt"]
+          value: "true"
+
+  - it: Runs with the external main database, since the GPU database is always in the cluster
+    set:
+      gpu.enabled: true
+      externalTimescale.dsn: postgres://thoras:pw@db.example.com:5432/thoras
+    template: gpu-worker/database-deployment.yaml
+    asserts:
+      - isKind:
+          of: Deployment
+
+  - it: Serves TLS with the bundled database's certificate and reloads it
+    set:
+      gpu.enabled: true
+      metricsCollector.timescale.tls.enabled: true
+      thorasOperator.webhookCertGen.certManager.enabled: true
+    template: gpu-worker/database-deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].args
+          value:
+            - -c
+            - max_wal_size=256MB
+            - -c
+            - min_wal_size=64MB
+            - -c
+            - ssl=on
+            - -c
+            - ssl_cert_file=/etc/thoras/timescale-tls/tls.crt
+            - -c
+            - ssl_key_file=/etc/thoras/timescale-tls/tls.key
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: timescale-tls
+            secret:
+              secretName: thoras-timescale-tls
+              defaultMode: 0640
+              items:
+                - {key: tls.crt, path: tls.crt}
+                - {key: tls.key, path: tls.key}
+      - equal:
+          path: spec.template.spec.containers[1].name
+          value: timescale-tls-reload
+
+  - it: Adds the GPU database's names to the bundled database's server certificate
+    set:
+      gpu.enabled: true
+      metricsCollector.timescale.tls.enabled: true
+      thorasOperator.webhookCertGen.certManager.enabled: true
+    template: collector/certificate.yaml
+    documentSelector:
+      path: metadata.name
+      value: thoras-timescale-tls
+    asserts:
+      - equal:
+          path: spec.dnsNames
+          value:
+            - timescale
+            - timescale.thoras
+            - timescale.thoras.svc
+            - timescale.thoras.svc.cluster.local
+            - thoras-gpu-database
+            - thoras-gpu-database.thoras
+            - thoras-gpu-database.thoras.svc
+            - thoras-gpu-database.thoras.svc.cluster.local
+
+  - it: Leaves the server certificate's names alone without gpu.enabled
+    set:
+      metricsCollector.timescale.tls.enabled: true
+      thorasOperator.webhookCertGen.certManager.enabled: true
+    template: collector/certificate.yaml
+    documentSelector:
+      path: metadata.name
+      value: thoras-timescale-tls
+    asserts:
+      - lengthEqual:
+          path: spec.dnsNames
+          count: 4
+
+  - it: Runs postgres, its hooks and probes on the default port
+    set:
+      gpu.enabled: true
+      metricsCollector.timescale.tls.enabled: true
+      thorasOperator.webhookCertGen.certManager.enabled: true
+    template: gpu-worker/database-deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: PGPORT, value: "5432"}
+      - contains:
+          path: spec.template.spec.containers[1].env
+          content: {name: PGPORT, value: "5432"}
+
+  - it: Runs postgres on metricsCollector.timescale.containerPort, the port its Service targets
+    set:
+      gpu.enabled: true
+      metricsCollector.timescale.containerPort: 5544
+    templates:
+      - gpu-worker/database-deployment.yaml
+      - gpu-worker/database-service.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: PGPORT, value: "5544"}
+        template: gpu-worker/database-deployment.yaml
+      - equal:
+          path: spec.template.spec.containers[0].ports[0].containerPort
+          value: 5544
+        template: gpu-worker/database-deployment.yaml
+      - equal:
+          path: spec.ports[0].targetPort
+          value: 5544
+        template: gpu-worker/database-service.yaml
+
+  - it: Exposes postgres on a Service selecting the GPU database
+    set:
+      gpu.enabled: true
+    template: gpu-worker/database-service.yaml
+    asserts:
+      - equal:
+          path: metadata.name
+          value: thoras-gpu-database
+      - equal:
+          path: spec.selector
+          value: {app: thoras-gpu-database}
+      - equal:
+          path: spec.ports
+          value:
+            - {name: postgres, port: 5432, protocol: TCP, targetPort: 5432}
+
+  - it: Derives a 3Gi PVC from the default storage cap
+    set:
+      gpu.enabled: true
+    template: gpu-worker/database-pvc.yaml
+    asserts:
+      - equal:
+          path: metadata.name
+          value: thoras-gpu-database-data
+      - equal:
+          path: spec.resources.requests.storage
+          value: 3Gi
+      - equal:
+          path: spec.accessModes
+          value: [ReadWriteOnce]
+      - notExists:
+          path: spec.storageClassName
+
+  # The GPU data must survive an accidental flag-off or uninstall, and a later
+  # gpu.enabled true in the same release must adopt the kept claim: Helm adopts
+  # an existing object only with managed-by Helm and its release annotations.
+  # Argo CD ignores the Helm policy and needs its own sync options.
+  - it: Keeps the PVC on flag-off and uninstall, with Helm's ownership label
+    set:
+      gpu.enabled: true
+    release:
+      name: thoras
+      namespace: thoras
+    template: gpu-worker/database-pvc.yaml
+    asserts:
+      - equal:
+          path: metadata.annotations
+          value:
+            helm.sh/resource-policy: keep
+            argocd.argoproj.io/sync-options: Prune=false,Delete=false
+      - equal:
+          path: metadata.labels["app.kubernetes.io/managed-by"]
+          value: Helm
+      - equal:
+          path: metadata.labels["app.kubernetes.io/instance"]
+          value: thoras
+
+  - it: Derives the PVC size from gpu.maxStorageMB plus 50%, rounded up to whole Gi
+    set:
+      gpu.enabled: true
+      gpu.maxStorageMB: 1000
+    template: gpu-worker/database-pvc.yaml
+    asserts:
+      - equal:
+          path: spec.resources.requests.storage
+          value: 2Gi
+
+  - it: Derives the PVC size from a large storage cap
+    set:
+      gpu.enabled: true
+      gpu.maxStorageMB: 10240
+    template: gpu-worker/database-pvc.yaml
+    asserts:
+      - equal:
+          path: spec.resources.requests.storage
+          value: 15Gi
+
+  - it: Derives a 3Gi PVC when stored values predate gpu.maxStorageMB and gpu.database
+    set:
+      gpu:
+        enabled: true
+        maxStorageMB: null
+        database: null
+    template: gpu-worker/database-pvc.yaml
+    asserts:
+      - equal:
+          path: spec.resources.requests.storage
+          value: 3Gi
+
+  - it: Uses gpu.database.persistence.size and storageClassName
+    set:
+      gpu.enabled: true
+      gpu.database.persistence.size: 20Gi
+      gpu.database.persistence.storageClassName: gp3
+    template: gpu-worker/database-pvc.yaml
+    asserts:
+      - equal:
+          path: spec.resources.requests.storage
+          value: 20Gi
+      - equal:
+          path: spec.storageClassName
+          value: gp3
+
+  - it: Accepts a size of exactly gpu.maxStorageMB plus 25%
+    set:
+      gpu.enabled: true
+      gpu.database.persistence.size: 2560Mi
+    template: gpu-worker/database-pvc.yaml
+    asserts:
+      - equal:
+          path: spec.resources.requests.storage
+          value: 2560Mi
+
+  - it: Fails on a size below gpu.maxStorageMB plus 25%
+    set:
+      gpu.enabled: true
+      gpu.database.persistence.size: 2559Mi
+    template: gpu-worker/database-pvc.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "gpu.database.persistence.size 2559Mi is below gpu.maxStorageMB (2048) plus 25%: raise it to at least 2560Mi, lower gpu.maxStorageMB, or leave the size empty to derive it"
+
+  - it: Fails on a size that is not whole Mi, Gi or Ti
+    set:
+      gpu.enabled: true
+      gpu.database.persistence.size: 5G
+    template: gpu-worker/database-pvc.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: 'gpu.database.persistence.size must be a whole number of Mi, Gi or Ti, such as 5Gi; got "5G"'
+
+  - it: Fails on gpu.maxStorageMB 0, which leaves the disk with no cap
+    set:
+      gpu.enabled: true
+      gpu.maxStorageMB: 0
+    template: gpu-worker/database-pvc.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "gpu.maxStorageMB must be above 0 when gpu.enabled is true: the GPU database's disk fills with no cap. Got 0"
+
+  - it: Fails with fips.enabled, since the TimescaleDB image has no FIPS build
+    set:
+      gpu.enabled: true
+      fips.enabled: true
+      externalTimescale.dsn: postgres://thoras:pw@db.example.com:5432/thoras?sslmode=verify-full
+      thorasDashboard.auth.mode: oidc
+      thorasOperator.webhookCertGen.certManager.enabled: true
+    template: gpu-worker/database-deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "gpu.enabled is not supported with fips.enabled: the GPU database runs the bundled TimescaleDB image, which has no FIPS build. Turn gpu.enabled off"
+
+  - it: Seeds the GPU database password and a DSN embedding it, once, through config-controller
+    set:
+      gpu.enabled: true
+    template: config-controller/configmap.yaml
+    asserts:
+      - matchRegex:
+          path: data["config-controller.yaml"]
+          pattern: '(?m)^  - name: gpu-timescale-password\n    source: seed\n    generate:\n      length: 32\n      type: alphanumeric$'
+      - matchRegex:
+          path: data["config-controller.yaml"]
+          pattern: '(?m)^  - name: gpu-timescale-dsn\n    source: seed\n    generate:\n      args:\n      - gpu-timescale-password\n      format: postgres://postgres:%s@thoras-gpu-database:5432\n      type: format$'
+
+  - it: Gives the api-server the GPU database DSN from the seeded credential
+    set:
+      gpu.enabled: true
+    template: api-server-v2/deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: GPU_DATABASE_HOST
+            valueFrom:
+              secretKeyRef:
+                name: thoras-config-controller
+                key: gpu-timescale-dsn
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: SERVICE_GPU_POSTGRESQL_DSN, value: "$(GPU_DATABASE_HOST)/gpu"}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: SERVICE_POSTGRESQL_DSN, value: "$(DATABASE_HOST)/thoras"}
+
+  - it: Gives the api-server the GPU database DSN over TLS with the bundled database's TLS
+    set:
+      gpu.enabled: true
+      metricsCollector.timescale.tls.enabled: true
+      thorasOperator.webhookCertGen.certManager.enabled: true
+    template: api-server-v2/deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: SERVICE_GPU_POSTGRESQL_DSN, value: "$(GPU_DATABASE_HOST)/gpu?sslmode=verify-full&sslrootcert=/etc/thoras/timescale-ca/ca.crt"}
+
+  - it: Renders no GPU database NetworkPolicy without networkPolicy.enabled
+    set:
+      gpu.enabled: true
+    template: gpu-worker/database-network-policy.yaml
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: Admits only the GPU worker and api-server, on the postgres port
+    set:
+      gpu.enabled: true
+      networkPolicy.enabled: true
+    template: gpu-worker/database-network-policy.yaml
+    asserts:
+      - isKind:
+          of: NetworkPolicy
+      - equal:
+          path: spec.podSelector
+          value:
+            matchLabels: {app: thoras-gpu-database}
+      - equal:
+          path: spec.policyTypes
+          value: [Ingress]
+      - equal:
+          path: spec.ingress
+          value:
+            - from:
+                - podSelector:
+                    matchLabels: {app: thoras-gpu-worker}
+                - podSelector:
+                    matchLabels: {app: thoras-api-server-v2}
+              ports:
+                - {port: 5432, protocol: TCP}
+
+  - it: Admits only the GPU worker and api-server, on the postgres port, under Cilium
+    set:
+      gpu.enabled: true
+      networkPolicy.enabled: true
+      networkPolicy.flavor: cilium
+    template: gpu-worker/database-network-policy.yaml
+    asserts:
+      - isKind:
+          of: CiliumNetworkPolicy
+      - equal:
+          path: spec.endpointSelector
+          value:
+            matchLabels: {app: thoras-gpu-database}
+      - equal:
+          path: spec.ingress
+          value:
+            - fromEndpoints:
+                - matchLabels: {app: thoras-gpu-worker}
+                - matchLabels: {app: thoras-api-server-v2}
+              toPorts:
+                - ports:
+                    - {port: "5432", protocol: TCP}
+      - notExists:
+          path: spec.egress
+
+  - it: Caps WAL inside the PVC's headroom without TLS
+    set:
+      gpu.enabled: true
+    template: gpu-worker/database-deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].command
+          value: ["docker-entrypoint.sh"]
+      - equal:
+          path: spec.template.spec.containers[0].args
+          value: ["-c", "max_wal_size=256MB", "-c", "min_wal_size=64MB"]
+
+  - it: Sets the seeded password on every start, without ever failing the container
+    set:
+      gpu.enabled: true
+    template: gpu-worker/database-deployment.yaml
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].lifecycle.postStart.exec.command[2]
+          pattern: ALTER USER postgres WITH PASSWORD '\$\{POSTGRES_PASSWORD\}'
+      - matchRegex:
+          path: spec.template.spec.containers[0].lifecycle.postStart.exec.command[2]
+          pattern: 'exit 0\n$'
+
+  - it: Falls back to the bundled database's StorageClass
+    set:
+      gpu.enabled: true
+      metricsCollector.persistence.storageClassName: efs-thoras
+    template: gpu-worker/database-pvc.yaml
+    asserts:
+      - equal:
+          path: spec.storageClassName
+          value: efs-thoras
+
+  - it: Prefers gpu.database.persistence.storageClassName over the bundled database's
+    set:
+      gpu.enabled: true
+      metricsCollector.persistence.storageClassName: efs-thoras
+      gpu.database.persistence.storageClassName: gp3
+    template: gpu-worker/database-pvc.yaml
+    asserts:
+      - equal:
+          path: spec.storageClassName
+          value: gp3
+
+  - it: Fails on a size with a leading zero
+    set:
+      gpu.enabled: true
+      gpu.database.persistence.size: 08Gi
+    template: gpu-worker/database-pvc.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: 'gpu.database.persistence.size must be a whole number of Mi, Gi or Ti, such as 5Gi; got "08Gi"'
+
+  - it: Spreads like the other components with global topologySpreadConstraints
+    set:
+      gpu.enabled: true
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+    template: gpu-worker/database-deployment.yaml
+    asserts:
+      - exists:
+          path: spec.template.spec.topologySpreadConstraints
+
+  - it: Fails with config-controller disabled, since the GPU credentials can only be seeded
+    set:
+      gpu.enabled: true
+      thorasConfigController.enabled: false
+    template: thoras-helm-values-secret.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "gpu.enabled requires thorasConfigController.enabled: the GPU database's password and DSN are always seeded by config-controller and cannot be pinned"

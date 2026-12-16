@@ -1,0 +1,59 @@
+{{- $gpu := .Values.gpu | default dict }}
+{{- if and .Values.networkPolicy.enabled $gpu.enabled }}
+{{- $flavor := include "thoras.networkPolicyFlavor" . }}
+{{- $name := include "thoras.gpuDatabaseName" . }}
+{{- $port := .Values.metricsCollector.timescale.containerPort | int }}
+{{- /* Ingress only: postgres opens no connections, and the GPU worker's and api-server's policies already allow egress within the namespace. */}}
+{{- if eq $flavor "kubernetes" }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ .Release.Name }}-gpu-database
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "thoras.resourceLabels" (dict "root" .) | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      app: {{ $name }}
+  policyTypes:
+  - Ingress
+  ingress:
+  # Only the GPU worker and api-server reach the GPU database
+  - from:
+    - podSelector:
+        matchLabels:
+          app: thoras-gpu-worker
+    - podSelector:
+        matchLabels:
+          app: thoras-api-server-v2
+    ports:
+    - port: {{ $port }}
+      protocol: TCP
+{{- else if eq $flavor "cilium" }}
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: {{ .Release.Name }}-gpu-database
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "thoras.resourceLabels" (dict "root" .) | nindent 4 }}
+spec:
+  endpointSelector:
+    matchLabels:
+      app: {{ $name }}
+  ingress:
+  # Only the GPU worker and api-server reach the GPU database
+  - fromEndpoints:
+    - matchLabels:
+        app: thoras-gpu-worker
+    - matchLabels:
+        app: thoras-api-server-v2
+    toPorts:
+    - ports:
+      - port: {{ $port | quote }}
+        protocol: TCP
+{{- end }}
+{{- end }}

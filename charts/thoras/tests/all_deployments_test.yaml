@@ -1,6 +1,7 @@
 suite: All Deployments
 templates:
   - "*/deployment.yaml"
+  - "gpu-worker/database-deployment.yaml"
 set:
   # Enable all deployments
   thorasForecast:
@@ -14,6 +15,8 @@ set:
     enabled: true
     endpoint: https://telemetry.example.com/v1/ingest
     token: hunter2
+  gpu:
+    enabled: true
 tests:
   - it: Object type correct
     asserts:

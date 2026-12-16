@@ -1,0 +1,30 @@
+{{- /* Reads go through `default dict` and `dig` so `helm upgrade --reuse-values --set gpu.enabled=true` renders against stored values that predate the gpu block. */}}
+{{- $gpu := .Values.gpu | default dict }}
+{{- if $gpu.enabled }}
+{{- $db := $gpu.database | default dict }}
+{{- $name := include "thoras.gpuDatabaseName" . }}
+{{- /* Kept on gpu.enabled off and on uninstall so GPU data survives them. Helm leaves a kept object's ownership
+       labels and annotations in place, so re-enabling in the same release and namespace adopts it with its data.
+       Argo CD ignores helm.sh/resource-policy, so its own sync options keep the claim there. */}}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ $name }}-data
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "thoras.resourceLabels" (dict "root" .) | nindent 4 }}
+  annotations:
+    helm.sh/resource-policy: keep
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+spec:
+  {{- /* Falls back to the bundled database's class, which an install that already runs a PVC has proven to work. */}}
+  {{- with dig "persistence" "storageClassName" "" $db | default .Values.metricsCollector.persistence.storageClassName }}
+  storageClassName: {{ . }}
+  {{- end }}
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: {{ include "thoras.gpuDatabasePvcSize" . }}
+{{- end }}
