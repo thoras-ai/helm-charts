@@ -950,3 +950,33 @@ tests:
     asserts:
       - failedTemplate:
           errorMessage: "telemetry needs a proxy URL with an http:// or https:// scheme and a host: set telemetry.proxy"
+
+  - it: Gives the components that send records the forwarder's URL
+    templates:
+      - worker/deployment.yaml
+      - api-server-v2/deployment.yaml
+      - operator/deployment.yaml
+    set:
+      telemetry:
+        port: 8080
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SERVICE_TELEMETRY_URL
+            value: http://thoras-telemetry:8080
+
+  - it: Leaves the forwarder's URL unset when telemetry is off
+    templates:
+      - worker/deployment.yaml
+      - api-server-v2/deployment.yaml
+      - operator/deployment.yaml
+    set:
+      telemetry:
+        enabled: false
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SERVICE_TELEMETRY_URL
+          any: true
