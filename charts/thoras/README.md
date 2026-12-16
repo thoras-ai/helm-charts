@@ -289,7 +289,9 @@ How you rotate depends on where the value lives:
   `helm upgrade` and the controller rolls the consumers.
 - **Seeded by config-controller**: for the API client secret and the dashboard
   values, remove the key from `thoras-config-controller`; the controller seeds a
-  new value and rolls the consumers. Do not remove the bundled database password
+  new value and rolls the consumers. For the GPU database, remove
+  `gpu-timescale-password` and `gpu-timescale-dsn` together; the GPU database
+  sets the new password when it restarts. Do not remove the bundled database password
   key: set a new password on the database, then patch `timescale-password` and
   `timescale-dsn` together. See
   [UPGRADE.md](./UPGRADE.md#rotating-the-generated-credentials-after-upgrading).
@@ -972,16 +974,26 @@ GPU data never goes to the Thoras database, so a full GPU store can't fill
 the disk the other components depend on, and installs without `gpu.enabled`
 get no GPU tables. `thoras-gpu-database` is a single-replica Deployment
 (`Recreate`) of the same TimescaleDB image, tag, pull policy and security
-context as the bundled metrics-collector database, so there is no new image to
-approve. It stores its data on a PVC, `thoras-gpu-database-data`, never an
-`emptyDir`, and is reached through the `thoras-gpu-database` Service on port
-`5432`.
+context as the bundled metrics-collector database, so an install that runs the
+bundled database has no new image to approve; one on `externalTimescale` pulls
+that image for the first time. It stores its data on a PVC,
+`thoras-gpu-database-data`, never an `emptyDir`, and is reached through the
+`thoras-gpu-database` Service on port `5432`.
+
+The PVC uses `gpu.database.persistence.storageClassName`, else
+`metricsCollector.persistence.storageClassName`, else the cluster's default
+StorageClass. A default install runs the bundled database on an `emptyDir`, so
+the GPU database may be the chart's first PVC: on a cluster with no default
+StorageClass, set one of these, or the PVC and the GPU database stay
+`Pending`.
 
 - **Credentials.** config-controller seeds its password and DSN into the
   `thoras-config-controller` Secret, as `gpu-timescale-password` and
-  `gpu-timescale-dsn`, once, and never rotates them. The GPU worker and the
-  api-server read the DSN; the GPU worker no longer references the Thoras
-  database's credentials.
+  `gpu-timescale-dsn`, so `gpu.enabled` requires
+  `thorasConfigController.enabled`. The GPU database sets the seeded password
+  on every start. The GPU worker and the api-server read the DSN; the GPU
+  worker never reads the Thoras database's credentials. To rotate, remove
+  both keys from `thoras-config-controller` together.
 - **Migrations.** The GPU worker migrates the GPU database on start from
   `./db/migrations-gpu` in the worker image (`SERVICE_MIGRATIONS_DIR`). The
   api-server reads GPU data for diagnostics bundles through
@@ -994,7 +1006,10 @@ approve. It stores its data on a PVC, `thoras-gpu-database-data`, never an
 - **TLS.** With `metricsCollector.timescale.tls.enabled`, the GPU database
   serves the bundled database's server certificate, which then also carries
   the `thoras-gpu-database` Service's names, and its clients connect with the
-  same `sslmode`.
+  same `sslmode`. When `gpu.enabled` is first turned on with TLS already on,
+  the GPU worker fails `verify-full` and restarts for a minute or two, until
+  cert-manager reissues the certificate with the new names and the GPU
+  database reloads it.
 - **Other bundled-database settings.** `metricsCollector.disruptionProtection`
   applies to it too. `metricsCollector.timescale.config` and `walRecovery` do
   not. With `externalTimescale`, the GPU database still runs in the cluster;
@@ -1002,8 +1017,9 @@ approve. It stores its data on a PVC, `thoras-gpu-database-data`, never an
   since the TimescaleDB image has no FIPS build.
 - **Turning it off.** Setting `gpu.enabled` back to `false` deletes the GPU
   worker and GPU database Deployments, and the PVC with all GPU data, as does
-  `helm uninstall`. The Thoras database is untouched either way. Export
-  diagnostics first if you need the data.
+  `helm uninstall`. The Thoras database is untouched either way. To keep the
+  data, copy it out first, for example with `pg_dump` run in the
+  `thoras-gpu-database` pod.
 
 #### Sizing the database
 
@@ -1020,8 +1036,9 @@ retention or compression brings the tables back under.
 
 The GPU database's PVC is sized from the cap unless
 `gpu.database.persistence.size` is set: `gpu.maxStorageMB` plus 50%, rounded
-up to whole Gi, so 3Gi at the default. The headroom holds WAL and compression
-work once the tables reach the cap. An explicit size below `gpu.maxStorageMB`
+up to whole Gi, so 3Gi at the default. The headroom holds WAL, which the
+chart caps at `max_wal_size=256MB`, and compression work once the tables reach
+the cap. An explicit size below `gpu.maxStorageMB`
 plus 25% fails the render, as does `gpu.maxStorageMB: 0`, which would leave
 the disk with no cap. Kubernetes grows a PVC only when its StorageClass allows
 expansion and never shrinks one, so before lowering `gpu.maxStorageMB` on an
@@ -1357,8 +1374,8 @@ cmctl renew thoras-timescale-tls -n thoras   # or: kubectl delete secret thoras-
 | gpu.retention                  | String  | 1440h                                                        | How long GPU rows are kept before the GPU worker deletes them, as a Go duration (1440h is 60 days) |
 | gpu.maxStorageMB               | Number  | 2048                                                         | Total size of the GPU tables, in MB, above which the GPU worker pauses GPU writes until retention or compression brings them back under. Must be above 0. Sizes the GPU database's PVC unless `gpu.database.persistence.size` is set; see [Sizing the database](#sizing-the-database) |
 | gpu.database.persistence.size  | String  | ""                                                           | GPU database PVC size in whole `Mi`, `Gi` or `Ti`, such as `5Gi`. Empty derives `gpu.maxStorageMB` plus 50%, rounded up to whole Gi (3Gi at the default). Fails below `gpu.maxStorageMB` plus 25% |
-| gpu.database.persistence.storageClassName | String | ""                                               | StorageClass for the GPU database PVC. Empty uses the cluster's default |
-| gpu.database.resources         | Object  | requests `cpu: 100m`, `memory: 256Mi`; limits `memory: 512Mi` | Resources for the GPU database container |
+| gpu.database.persistence.storageClassName | String | ""                                               | StorageClass for the GPU database PVC. Empty uses `metricsCollector.persistence.storageClassName`, else the cluster's default |
+| gpu.database.resources         | Object  | requests `cpu: 100m`, `memory: 256Mi`; limits `memory: 512Mi` | Resources for the GPU database container. Postgres memory settings are tuned to the limit only when the volume is first initialized |
 | gpu.worker.postgresqlMaxConns  | Number  | 4                                                            | Connection pool size for the GPU worker on the GPU database, separate from the main worker's |
 | gpu.worker.replicas            | Number  | 1                                                            | Number of `thoras-gpu-worker` replicas. Keep at 1: each replica runs every GPU collector, so more store duplicate rows unless the worker image coordinates them |
 | gpu.worker.resources           | Object  | requests `cpu: 100m`, `memory: 512Mi`; limits `memory: 2Gi`  | Resources for the GPU worker container. Memory peaks at startup, when the worker lists every pod in the cluster; see [Sizing the GPU worker](#sizing-the-gpu-worker) |

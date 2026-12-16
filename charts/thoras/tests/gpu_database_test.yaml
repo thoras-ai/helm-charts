@@ -7,6 +7,7 @@ templates:
   - api-server-v2/deployment.yaml
   - collector/certificate.yaml
   - config-controller/configmap.yaml
+  - thoras-helm-values-secret.yaml
 release:
   namespace: thoras
 tests:
@@ -220,8 +221,6 @@ tests:
     asserts:
       - isKind:
           of: Deployment
-      - notExists:
-          path: spec.template.spec.containers[0].args
 
   - it: Serves TLS with the bundled database's certificate and reloads it
     set:
@@ -233,6 +232,10 @@ tests:
       - equal:
           path: spec.template.spec.containers[0].args
           value:
+            - -c
+            - max_wal_size=256MB
+            - -c
+            - min_wal_size=64MB
             - -c
             - ssl=on
             - -c
@@ -519,3 +522,78 @@ tests:
                     - {port: "5432", protocol: TCP}
       - notExists:
           path: spec.egress
+
+  - it: Caps WAL inside the PVC's headroom without TLS
+    set:
+      gpu.enabled: true
+    template: gpu-worker/database-deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].command
+          value: ["docker-entrypoint.sh"]
+      - equal:
+          path: spec.template.spec.containers[0].args
+          value: ["-c", "max_wal_size=256MB", "-c", "min_wal_size=64MB"]
+
+  - it: Sets the seeded password on every start, without ever failing the container
+    set:
+      gpu.enabled: true
+    template: gpu-worker/database-deployment.yaml
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].lifecycle.postStart.exec.command[2]
+          pattern: ALTER USER postgres WITH PASSWORD '\$\{POSTGRES_PASSWORD\}'
+      - matchRegex:
+          path: spec.template.spec.containers[0].lifecycle.postStart.exec.command[2]
+          pattern: 'exit 0\n$'
+
+  - it: Falls back to the bundled database's StorageClass
+    set:
+      gpu.enabled: true
+      metricsCollector.persistence.storageClassName: efs-thoras
+    template: gpu-worker/database-pvc.yaml
+    asserts:
+      - equal:
+          path: spec.storageClassName
+          value: efs-thoras
+
+  - it: Prefers gpu.database.persistence.storageClassName over the bundled database's
+    set:
+      gpu.enabled: true
+      metricsCollector.persistence.storageClassName: efs-thoras
+      gpu.database.persistence.storageClassName: gp3
+    template: gpu-worker/database-pvc.yaml
+    asserts:
+      - equal:
+          path: spec.storageClassName
+          value: gp3
+
+  - it: Fails on a size with a leading zero
+    set:
+      gpu.enabled: true
+      gpu.database.persistence.size: 08Gi
+    template: gpu-worker/database-pvc.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: 'gpu.database.persistence.size must be a whole number of Mi, Gi or Ti, such as 5Gi; got "08Gi"'
+
+  - it: Spreads like the other components with global topologySpreadConstraints
+    set:
+      gpu.enabled: true
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+    template: gpu-worker/database-deployment.yaml
+    asserts:
+      - exists:
+          path: spec.template.spec.topologySpreadConstraints
+
+  - it: Fails with config-controller disabled, since the GPU credentials can only be seeded
+    set:
+      gpu.enabled: true
+      thorasConfigController.enabled: false
+    template: thoras-helm-values-secret.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "gpu.enabled requires thorasConfigController.enabled: the GPU database's password and DSN are always seeded by config-controller and cannot be pinned"

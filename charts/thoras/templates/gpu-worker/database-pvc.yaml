@@ -13,7 +13,8 @@ metadata:
   labels:
     {{- include "thoras.resourceLabels" (dict "root" .) | nindent 4 }}
 spec:
-  {{- with dig "persistence" "storageClassName" "" $db }}
+  {{- /* Falls back to the bundled database's class, which an install that already runs a PVC has proven to work. */}}
+  {{- with dig "persistence" "storageClassName" "" $db | default .Values.metricsCollector.persistence.storageClassName }}
   storageClassName: {{ . }}
   {{- end }}
   accessModes:

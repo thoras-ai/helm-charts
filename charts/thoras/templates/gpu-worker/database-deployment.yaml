@@ -80,6 +80,22 @@ spec:
         name: timescaledb
         imagePullPolicy: "{{ .Values.imagePullPolicy }}"
         lifecycle:
+          {{- /* POSTGRES_PASSWORD applies only when the volume is first initialized, so set it on
+                 every start: a re-seeded password then heals instead of locking the clients out.
+                 Over the local socket, which the image trusts. Bounded, and never fails the container. */}}
+          postStart:
+            exec:
+              command:
+                - /bin/sh
+                - -c
+                - |
+                  for i in $(seq 1 60); do
+                    if pg_isready -U postgres -q; then
+                      psql -U postgres -d postgres -qAtc "ALTER USER postgres WITH PASSWORD '${POSTGRES_PASSWORD}'" >/dev/null 2>&1 && exit 0
+                    fi
+                    sleep 2
+                  done
+                  exit 0
           preStop:
             exec:
               command: ["pg_ctl", "stop", "-m", "fast"]
@@ -87,10 +103,15 @@ spec:
           allowPrivilegeEscalation: false
           capabilities:
             drop: [ALL]
-        {{- if $tls }}
-        {{- $tlsDir := include "thoras.timescaleTlsServerDir" . }}
         command: ["docker-entrypoint.sh"]
         args:
+          {{- /* Caps WAL well inside the PVC's headroom over gpu.maxStorageMB; postgres's default max_wal_size is 1GB. */}}
+          - -c
+          - max_wal_size=256MB
+          - -c
+          - min_wal_size=64MB
+        {{- if $tls }}
+        {{- $tlsDir := include "thoras.timescaleTlsServerDir" . }}
           - -c
           - ssl=on
           - -c
@@ -200,4 +221,5 @@ spec:
       {{- with .Values.priorityClassName }}
       priorityClassName: {{ . }}
       {{- end }}
+      {{- include "thoras.topologySpreadConstraints" (dict "root" .) | nindent 6 }}
 {{- end }}

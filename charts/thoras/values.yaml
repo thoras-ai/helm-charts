@@ -830,7 +830,8 @@ gpu:
   maxStorageMB: 2048
   # The GPU database: a single-replica TimescaleDB on a PVC, with the image,
   # tag and security context of the bundled metrics-collector TimescaleDB. Its
-  # password is seeded by config-controller. Not supported with fips.enabled.
+  # password is seeded by config-controller, so it requires
+  # thorasConfigController.enabled. Not supported with fips.enabled.
   database:
     persistence:
       # PVC size, such as 5Gi, in whole Mi, Gi or Ti. Empty derives it from
@@ -840,9 +841,14 @@ gpu:
       # shrinks one, so before lowering gpu.maxStorageMB on an install with a
       # derived size, set this to the current size.
       size: ""
-      # StorageClass for the PVC. Empty uses the cluster's default.
+      # StorageClass for the PVC. Empty uses
+      # metricsCollector.persistence.storageClassName when that is set, else
+      # the cluster's default; without one the PVC and the GPU database stay
+      # Pending.
       storageClassName: ""
-    # Resources for the GPU database container.
+    # Resources for the GPU database container. The image tunes postgres's
+    # memory settings to the limit only when the volume is first initialized,
+    # so raising the limit later doesn't raise shared_buffers.
     resources:
       requests:
         cpu: 100m

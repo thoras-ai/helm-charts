@@ -1200,7 +1200,7 @@ the disk with no cap at all. Nil-safe for --reuse-values.
 {{- end -}}
 {{- $size := dig "database" "persistence" "size" "" $gpu | toString -}}
 {{- if $size -}}
-{{- $m := regexFindAll "^([0-9]+)(Mi|Gi|Ti)$" $size -1 -}}
+{{- $m := regexFindAll "^[1-9][0-9]*(Mi|Gi|Ti)$" $size -1 -}}
 {{- if not $m -}}
 {{- fail (printf "gpu.database.persistence.size must be a whole number of Mi, Gi or Ti, such as 5Gi; got %q" $size) -}}
 {{- end -}}
