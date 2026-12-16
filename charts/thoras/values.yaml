@@ -800,9 +800,12 @@ thorasWorker:
 # (the worker image, running only GPU collection) records raw GPU node, pod,
 # Karpenter and event data, plus DCGM exporter and Triton series from
 # Prometheus, into a TimescaleDB of its own, `thoras-gpu-database`, never the
-# Thoras database. Turning it off deletes both Deployments and the GPU
-# database's PVC with its data. The GPU worker never writes to the Kubernetes
-# API: its ClusterRole grants only get, list and watch, cluster-wide even with
+# Thoras database. Turning it off, helm uninstall, or an Argo CD prune or
+# Application delete, deletes both Deployments but keeps the GPU database's
+# PVC, thoras-gpu-database-data, and its data; turning it back on in the same
+# release reuses them. To remove the data, run kubectl delete pvc
+# thoras-gpu-database-data -n <namespace> after turning it off. The GPU worker
+# never writes to the Kubernetes API: its ClusterRole grants only get, list and watch, cluster-wide even with
 # rbac.namespaces. Needs a worker image from a platform release with the GPU
 # collector: an older image rejects the --gpu-collector-only argument and
 # exits before starting, so the pod crash-loops instead of running as a

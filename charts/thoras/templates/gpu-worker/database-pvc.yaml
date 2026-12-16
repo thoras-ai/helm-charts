@@ -3,7 +3,9 @@
 {{- if $gpu.enabled }}
 {{- $db := $gpu.database | default dict }}
 {{- $name := include "thoras.gpuDatabaseName" . }}
-{{- /* No helm.sh/resource-policy keep: turning gpu.enabled off or uninstalling deletes the claim and the GPU data on it, as with the bundled database's PVC. */}}
+{{- /* Kept on gpu.enabled off and on uninstall so GPU data survives them. Helm leaves a kept object's ownership
+       labels and annotations in place, so re-enabling in the same release and namespace adopts it with its data.
+       Argo CD ignores helm.sh/resource-policy, so its own sync options keep the claim there. */}}
 ---
 apiVersion: v1
 kind: PersistentVolumeClaim
@@ -12,6 +14,9 @@ metadata:
   namespace: {{ .Release.Namespace }}
   labels:
     {{- include "thoras.resourceLabels" (dict "root" .) | nindent 4 }}
+  annotations:
+    helm.sh/resource-policy: keep
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
 spec:
   {{- /* Falls back to the bundled database's class, which an install that already runs a PVC has proven to work. */}}
   {{- with dig "persistence" "storageClassName" "" $db | default .Values.metricsCollector.persistence.storageClassName }}

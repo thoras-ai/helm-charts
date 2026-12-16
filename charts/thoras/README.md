@@ -1009,17 +1009,24 @@ StorageClass, set one of these, or the PVC and the GPU database stay
   same `sslmode`. When `gpu.enabled` is first turned on with TLS already on,
   the GPU worker fails `verify-full` and restarts for a minute or two, until
   cert-manager reissues the certificate with the new names and the GPU
-  database reloads it.
+  database reloads it. With `externalTimescale` the setting has no effect, as
+  for the bundled database, so the GPU database runs without TLS.
 - **Other bundled-database settings.** `metricsCollector.disruptionProtection`
   applies to it too. `metricsCollector.timescale.config` and `walRecovery` do
   not. With `externalTimescale`, the GPU database still runs in the cluster;
   there is no external GPU database option. `fips.enabled` fails the render,
   since the TimescaleDB image has no FIPS build.
 - **Turning it off.** Setting `gpu.enabled` back to `false` deletes the GPU
-  worker and GPU database Deployments, and the PVC with all GPU data, as does
-  `helm uninstall`. The Thoras database is untouched either way. To keep the
-  data, copy it out first, for example with `pg_dump` run in the
-  `thoras-gpu-database` pod.
+  worker and GPU database Deployments but keeps the PVC,
+  `thoras-gpu-database-data`, and all GPU data on it
+  (`helm.sh/resource-policy: keep`, and for Argo CD
+  `argocd.argoproj.io/sync-options: Prune=false,Delete=false`), as does
+  `helm uninstall` or deleting the Argo CD Application. The Thoras
+  database is untouched either way. Turning `gpu.enabled` back on in the same
+  release and namespace reuses the kept volume and its data; the GPU database
+  sets the current seeded password on start. To remove the preview
+  completely, delete the PVC after turning it off or uninstalling:
+  `kubectl delete pvc thoras-gpu-database-data -n <namespace>`.
 
 #### Sizing the database
 
@@ -1036,10 +1043,10 @@ retention or compression brings the tables back under.
 
 The GPU database's PVC is sized from the cap unless
 `gpu.database.persistence.size` is set: `gpu.maxStorageMB` plus 50%, rounded
-up to whole Gi, so 3Gi at the default. The headroom holds WAL, which the
-chart caps at `max_wal_size=256MB`, and compression work once the tables reach
-the cap. An explicit size below `gpu.maxStorageMB`
-plus 25% fails the render, as does `gpu.maxStorageMB: 0`, which would leave
+up to whole Gi, so 3Gi at the default. The headroom is sized for WAL, which
+the chart limits with `max_wal_size=256MB` (a soft limit postgres can exceed
+under load), and compression work once the tables reach the cap. An explicit
+size below `gpu.maxStorageMB` plus 25% fails the render, as does `gpu.maxStorageMB: 0`, which would leave
 the disk with no cap. Kubernetes grows a PVC only when its StorageClass allows
 expansion and never shrinks one, so before lowering `gpu.maxStorageMB` on an
 install with a derived size, set `gpu.database.persistence.size` to the
@@ -1368,7 +1375,7 @@ cmctl renew thoras-timescale-tls -n thoras   # or: kubectl delete secret thoras-
 
 | Key                            | Type    | Default                                                      | Description |
 | ------------------------------ | ------- | ------------------------------------------------------------ | ----------- |
-| gpu.enabled                    | Boolean | false                                                        | Run the `thoras-gpu-worker` Deployment, its ServiceAccount, a read-only ClusterRole and binding, a Service, with `serviceMonitor.enabled` a ServiceMonitor, and with `networkPolicy.enabled` a NetworkPolicy; and the GPU database: the `thoras-gpu-database` Deployment, Service and PVC, with `networkPolicy.enabled` a NetworkPolicy. Off renders none of them, so turning it off deletes the PVC and its data. Fails with `fips.enabled`; see [The GPU database](#the-gpu-database) |
+| gpu.enabled                    | Boolean | false                                                        | Run the `thoras-gpu-worker` Deployment, its ServiceAccount, a read-only ClusterRole and binding, a Service, with `serviceMonitor.enabled` a ServiceMonitor, and with `networkPolicy.enabled` a NetworkPolicy; and the GPU database: the `thoras-gpu-database` Deployment, Service and PVC, with `networkPolicy.enabled` a NetworkPolicy. Off renders none of them; turning it off or uninstalling keeps the PVC and its data, which `kubectl delete pvc thoras-gpu-database-data -n <namespace>` removes. Fails with `fips.enabled`; see [The GPU database](#the-gpu-database) |
 | gpu.prometheus.url             | String  | ""                                                           | Prometheus HTTP API base URL holding DCGM exporter and Triton series. Must be `http://` or `https://` with a host. Empty skips those collectors |
 | gpu.collectionInterval         | String  | 5m                                                           | How often each GPU collector runs, as a Go duration. See [Sizing the database](#sizing-the-database) |
 | gpu.retention                  | String  | 1440h                                                        | How long GPU rows are kept before the GPU worker deletes them, as a Go duration (1440h is 60 days) |
