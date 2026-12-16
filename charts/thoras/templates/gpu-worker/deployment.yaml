@@ -137,7 +137,7 @@ spec:
           periodSeconds: 10
           failureThreshold: 30
           timeoutSeconds: 2
-        {{- /* Only readiness uses /ready, which fails while passes are not reaching the database: a restart cannot fix that, and /health ignores the database. */}}
+        {{- /* Only readiness uses /ready, which also fails on conditions a restart cannot fix, such as a database outage. */}}
         readinessProbe:
           httpGet:
             path: /ready
