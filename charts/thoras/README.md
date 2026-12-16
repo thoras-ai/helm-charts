@@ -4,7 +4,7 @@ Thoras is an ML-powered platform that helps SRE teams view the future of their K
 
 This Helm Chart installs [Thoras](https://www.thoras.ai) onto Kubernetes.
 
-![Version: 5.20.0](https://img.shields.io/badge/Version-5.20.0-informational?style=flat-square) ![AppVersion: 4.139.0](https://img.shields.io/badge/AppVersion-4.139.0-informational?style=flat-square)
+![Version: 5.21.0](https://img.shields.io/badge/Version-5.21.0-informational?style=flat-square) ![AppVersion: 4.140.0](https://img.shields.io/badge/AppVersion-4.140.0-informational?style=flat-square)
 
 ## Requirements
 
@@ -1030,7 +1030,7 @@ extraObjects:
 
 | Key                                          | Type    | Default                                          | Description                                                                                                                                                                                                                                                                                                                                                     |
 | -------------------------------------------- | ------- | ------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| thorasVersion                                | String  | 4.139.0                                          | Thoras app version                                                                                                                                                                                                                                                                                                                                              |
+| thorasVersion                                | String  | 4.140.0                                          | Thoras app version                                                                                                                                                                                                                                                                                                                                              |
 | imageCredentials.registry                    | String  | us-east4-docker.pkg.dev/thoras-registry/platform | Container registry name                                                                                                                                                                                                                                                                                                                                         |
 | imageCredentials.username                    | String  | \_json_key_base64                                | Container registry username                                                                                                                                                                                                                                                                                                                                     |
 | imageCredentials.password                    | String  | ""                                               | Container registry auth string                                                                                                                                                                                                                                                                                                                                  |
@@ -1264,7 +1264,7 @@ cmctl renew thoras-timescale-tls -n thoras   # or: kubectl delete secret thoras-
 | thorasApiServerV2.prometheus.enabled           | Boolean | true       | Enables a prometheus metric scrape point                                |
 | thorasApiServerV2.pprof.enabled                | Boolean | false      | Enable pprof endpoint.                                                  |
 | thorasApiServerV2.enableViewCacheQueryLiveJoin | Boolean | true       | Enables AST view queries joining view cache results with live k8s state |
-| thorasApiServerV2.requestTimeout               | String  | "30s"      | How long a `/v1` API request may run, after any dashboard queue wait, before its database work is cancelled and it fails. Log streams, chat, exports and the metric timeseries read are exempt. A non-negative duration with a unit, such as "30s" or "1m30s"; 0 disables it |
+| thorasApiServerV2.requestTimeout               | String  | "30s"      | How long a `/v1` API request may run, after any dashboard queue wait, before its database work is cancelled and it fails. Log streams, chat, exports and the metric timeseries read are exempt. A non-negative duration with a unit, such as "30s" or "1m30s"; 0 disables it. If 0 (no deadline), set `thorasMcp.requestTimeout` to the longest the MCP should wait; if above 110s, set it higher than this value |
 
 ### Thoras Worker
 
@@ -1446,7 +1446,7 @@ cmctl renew thoras-timescale-tls -n thoras   # or: kubectl delete secret thoras-
 | thorasMcp.pdb.enabled                    | Boolean | true            | Creates a PodDisruptionBudget (`maxUnavailable: 1` unless set)                              |
 | thorasMcp.resources                      | Object  | See values.yaml | Resources block for the MCP server container                                                |
 | thorasMcp.logLevel                       | String  | Nil             | Logging level                                                                               |
-| thorasMcp.requestTimeout                 | String  | ""              | Timeout for each Thoras API request, such as `30s`. Empty keeps the server's default        |
+| thorasMcp.requestTimeout                 | String  | ""              | Timeout for each Thoras API request, such as `30s`. Empty uses the compiled 120s default (30s on older platform versions; set explicitly if overriding the image to an older build). If `thorasApiServerV2.requestTimeout` is 0, set the longest the MCP should wait; if above 110s, set it higher than that value |
 | thorasMcp.useGlobalAffinity              | Boolean | true            | Applies the global affinity rules                                                           |
 | thorasMcp.affinity                       | Object  | {}              | Component-specific affinity                                                                 |
 | thorasMcp.priorityClassName              | String  | ""              | Component-specific priorityClassName                                                        |

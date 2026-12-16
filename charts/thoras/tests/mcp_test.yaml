@@ -62,12 +62,11 @@ tests:
           content:
             name: SERVICE_THORAS_API_BASE_URL
             value: http://thoras-api-server-v2
-      - contains:
+      - notContains:
           path: spec.template.spec.containers[0].env
           content:
             name: SERVICE_REQUEST_TIMEOUT
-            value: "30s"
-          count: 1
+          any: true
       - equal:
           path: spec.template.spec.containers[0].readinessProbe.httpGet.path
           value: /healthz
@@ -93,51 +92,6 @@ tests:
           content:
             name: SERVICE_REQUEST_TIMEOUT
             value: 45s
-
-  - it: Follows the api-server timeout when the MCP timeout is empty
-    templates:
-      - mcp/deployment.yaml
-    set:
-      thorasApiServerV2:
-        requestTimeout: 120s
-      thorasMcp:
-        requestTimeout: ""
-    asserts:
-      - contains:
-          path: spec.template.spec.containers[0].env
-          content:
-            name: SERVICE_REQUEST_TIMEOUT
-            value: "120s"
-
-  - it: Omits the timeout env var when both values are empty
-    templates:
-      - mcp/deployment.yaml
-    set:
-      thorasApiServerV2:
-        requestTimeout: ""
-      thorasMcp:
-        requestTimeout: ""
-    asserts:
-      - notContains:
-          path: spec.template.spec.containers[0].env
-          content:
-            name: SERVICE_REQUEST_TIMEOUT
-          any: true
-
-  - it: Prefers an explicit MCP timeout over the api-server's
-    templates:
-      - mcp/deployment.yaml
-    set:
-      thorasApiServerV2:
-        requestTimeout: 120s
-      thorasMcp:
-        requestTimeout: 60s
-    asserts:
-      - contains:
-          path: spec.template.spec.containers[0].env
-          content:
-            name: SERVICE_REQUEST_TIMEOUT
-            value: 60s
 
   - it: Sends the api client secret like the other api-server clients
     templates:
