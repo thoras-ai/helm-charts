@@ -956,7 +956,10 @@ tests:
       - worker/deployment.yaml
       - api-server-v2/deployment.yaml
       - operator/deployment.yaml
+      - gpu-worker/deployment.yaml
     set:
+      gpu:
+        enabled: true
       telemetry:
         port: 8080
     asserts:
@@ -971,7 +974,10 @@ tests:
       - worker/deployment.yaml
       - api-server-v2/deployment.yaml
       - operator/deployment.yaml
+      - gpu-worker/deployment.yaml
     set:
+      gpu:
+        enabled: true
       telemetry:
         enabled: false
     asserts:
