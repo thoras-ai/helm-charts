@@ -98,31 +98,33 @@ tests:
     set:
       rbac.namespaces:
         - workloads
-    documentSelector: {path: "rules[0].verbs", value: [get, list]}
+    documentSelector:
+      path: rules
+      value:
+        - {apiGroups: [""], resources: [pods], verbs: [get, list]}
+        - {apiGroups: [apps], resources: [deployments, statefulsets], verbs: [list]}
+        - {apiGroups: [metrics.k8s.io], resources: [pods], verbs: [list]}
     asserts:
+      - isKind:
+          of: Role
       - equal:
           path: metadata.name
           value: thoras-worker-release-namespace
-      - equal:
-          path: rules
-          value:
-            - {apiGroups: [""], resources: [pods], verbs: [get, list]}
-            - {apiGroups: [apps], resources: [deployments, statefulsets], verbs: [list]}
-            - {apiGroups: [metrics.k8s.io], resources: [pods], verbs: [list]}
-  - it: Operator release-namespace Role grants only pod reads
+  - it: Operator release-namespace Role grants only pod get
     template: operator/rbac.yaml
     set:
       rbac.namespaces:
         - workloads
-    documentSelector: {path: "rules[0].verbs", value: [get, list]}
+    documentSelector:
+      path: rules
+      value:
+        - {apiGroups: [""], resources: [pods], verbs: [get]}
     asserts:
+      - isKind:
+          of: Role
       - equal:
           path: metadata.name
           value: thoras-operator-release-namespace
-      - equal:
-          path: rules
-          value:
-            - {apiGroups: [""], resources: [pods], verbs: [get, list]}
   - it: No release-namespace Role when the release namespace is listed
     templates: *releaseReaders
     set:
@@ -141,3 +143,23 @@ tests:
     set:
       rbac.namespaces: null
     asserts: *noReleaseRole
+  - it: Cluster-wide workload ClusterRoles grant the reads the release-namespace Roles add
+    templates: *releaseReaders
+    set:
+      rbac.namespaces: null
+    documentSelector: {path: "rules[?(@.resources[0] == 'pods/resize')]", matchMany: true}
+    asserts:
+      - isKind:
+          of: ClusterRole
+      - contains:
+          path: rules
+          content: {apiGroups: [""], resources: [pods, nodes, namespaces, services, events, persistentvolumes, persistentvolumeclaims], verbs: [get, list, watch]}
+      - contains:
+          path: rules
+          content: {apiGroups: [apps], resources: [deployments, statefulsets, daemonsets, replicasets], verbs: [get, list, watch]}
+        template: worker/rbac.yaml
+      - contains:
+          path: rules
+          any: true
+          content: {apiGroups: [metrics.k8s.io], resources: [pods, nodes], verbs: [get, list, watch]}
+        template: worker/rbac.yaml
