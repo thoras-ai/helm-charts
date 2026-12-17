@@ -686,7 +686,7 @@ sent. Leave it off on air-gapped installs.
 
 When on, the chart runs one Fluent Bit pod, `thoras-telemetry`, which forwards
 records posted to its Service over HTTPS to the Thoras ingest gateway. The
-worker, api-server and operator get the forwarder's URL in
+worker, GPU worker, api-server and operator get the forwarder's URL in
 `SERVICE_TELEMETRY_URL` and send their alerts and error events to it, once
 their release supports telemetry. It needs no host access, no extra privileges and no
 Kubernetes API access, and it does not tail node logs.
