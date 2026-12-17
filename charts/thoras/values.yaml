@@ -124,6 +124,11 @@ featureFlags:
   # requests as spec requests, and the operator raises their memory after OOM
   # kills. Off, rules have no effect.
   enableGrouping: false
+  # Preview, for CPU startup boost (vertical.startup_boost on AIScaleTargets).
+  # When enabled, sets SERVICE_CPU_STARTUP_BOOST_ENABLED on the operator and
+  # worker. The platform does not act on startup_boost yet, so turning it on
+  # has no effect; off, the variable is not rendered.
+  enableCpuStartupBoost: false
   # Render the pre-5.0 `api-client-secret` and `thoras-timescale-password`
   # Secrets so config-controller can migrate their values into
   # `thoras-config-controller`. Nothing consumes them. Stays on by default

@@ -69,6 +69,12 @@ tests:
     asserts:
       - notFailedTemplate: {}
 
+  - it: All templates render when enableCpuStartupBoost is missing from stored values
+    set:
+      featureFlags.enableCpuStartupBoost: null
+    asserts:
+      - notFailedTemplate: {}
+
   - it: All templates render when the pod eligibility values are missing from stored values
     set:
       thorasForecast.podEligibilityFromReady: null

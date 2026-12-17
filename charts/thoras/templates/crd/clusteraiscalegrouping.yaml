@@ -1454,6 +1454,70 @@ spec:
                               maxLength: 253
                               minLength: 1
                               type: string
+                            startup_boost:
+                              description: |-
+                                StartupBoost overrides the AST-level startup_boost for this container.
+                                Thoras validates it but does not act on it. It is here rather than
+                                on VerticalContainerSpec so DaemonSetAutoscalers, which share that type,
+                                don't get it.
+                              properties:
+                                cpu:
+                                  description: |-
+                                    CPUStartupBoost raises a container's CPU request at pod creation, along with
+                                    the limit derived from it, until the pod has been Ready for DurationSeconds.
+                                    Thoras then resizes the pod in place to its current recommendation, never
+                                    raising CPU in the initial and recreate update modes. The boosted request
+                                    never exceeds the container's cpu upperbound. Thoras validates it but does
+                                    not act on it.
+                                  properties:
+                                    duration_seconds:
+                                      description: |-
+                                        DurationSeconds is how long the boost lasts after the pod first becomes
+                                        Ready, from 0 to 1800 (30 minutes). Zero ends the boost as soon as the pod
+                                        is Ready. Warm-up after Ready takes minutes; the cap keeps every boost
+                                        well inside the 2h pod eligibility warm-up cap.
+                                      format: int32
+                                      maximum: 1800
+                                      minimum: 0
+                                      type: integer
+                                    factor:
+                                      description: |-
+                                        Factor multiplies the CPU request. It is a number greater than 1 and at
+                                        most 100, given as an integer (2) or a decimal string ("1.5"). Required
+                                        when type is factor. The pattern checks strings only; the AST webhook
+                                        checks integers, since a CEL rule on this field exceeds the CRD's
+                                        validation cost budget.
+                                      pattern: ^(\+)?(100(\.0*)?|[1-9][0-9](\.[0-9]*)?|[2-9](\.[0-9]*)?|1\.[0-9]*[1-9][0-9]*)$
+                                      type: string
+                                      x-kubernetes-int-or-string: true
+                                    quantity:
+                                      anyOf:
+                                      - type: integer
+                                      - type: string
+                                      description: |-
+                                        Quantity is added to the CPU request, for example "500m". It must be
+                                        greater than zero. Required when type is quantity.
+                                      pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
+                                      x-kubernetes-int-or-string: true
+                                    type:
+                                      description: StartupBoostType selects how a
+                                        startup boost raises CPU.
+                                      enum:
+                                      - factor
+                                      - quantity
+                                      type: string
+                                  required:
+                                  - type
+                                  type: object
+                                  x-kubernetes-validations:
+                                  - message: type factor requires factor and no quantity;
+                                      type quantity requires quantity and no factor
+                                    rule: 'self.type == ''factor'' ? (has(self.factor)
+                                      && !has(self.quantity)) : (has(self.quantity)
+                                      && !has(self.factor))'
+                              required:
+                              - cpu
+                              type: object
                           required:
                           - name
                           type: object
@@ -1807,6 +1871,69 @@ spec:
                             - message: absolute must be set when type is absolute
                               rule: 'self.type == ''absolute'' ? has(self.absolute)
                                 : true'
+                        type: object
+                      startup_boost:
+                        description: |-
+                          StartupBoost raises CPU while each pod starts, for every sized container
+                          that has no startup_boost of its own. It applies only in autonomous mode
+                          and only when the operator's CPU startup boost flag is on. Thoras
+                          validates it but does not act on it.
+                        properties:
+                          cpu:
+                            description: |-
+                              CPUStartupBoost raises a container's CPU request at pod creation, along with
+                              the limit derived from it, until the pod has been Ready for DurationSeconds.
+                              Thoras then resizes the pod in place to its current recommendation, never
+                              raising CPU in the initial and recreate update modes. The boosted request
+                              never exceeds the container's cpu upperbound. Thoras validates it but does
+                              not act on it.
+                            properties:
+                              duration_seconds:
+                                description: |-
+                                  DurationSeconds is how long the boost lasts after the pod first becomes
+                                  Ready, from 0 to 1800 (30 minutes). Zero ends the boost as soon as the pod
+                                  is Ready. Warm-up after Ready takes minutes; the cap keeps every boost
+                                  well inside the 2h pod eligibility warm-up cap.
+                                format: int32
+                                maximum: 1800
+                                minimum: 0
+                                type: integer
+                              factor:
+                                description: |-
+                                  Factor multiplies the CPU request. It is a number greater than 1 and at
+                                  most 100, given as an integer (2) or a decimal string ("1.5"). Required
+                                  when type is factor. The pattern checks strings only; the AST webhook
+                                  checks integers, since a CEL rule on this field exceeds the CRD's
+                                  validation cost budget.
+                                pattern: ^(\+)?(100(\.0*)?|[1-9][0-9](\.[0-9]*)?|[2-9](\.[0-9]*)?|1\.[0-9]*[1-9][0-9]*)$
+                                type: string
+                                x-kubernetes-int-or-string: true
+                              quantity:
+                                anyOf:
+                                - type: integer
+                                - type: string
+                                description: |-
+                                  Quantity is added to the CPU request, for example "500m". It must be
+                                  greater than zero. Required when type is quantity.
+                                pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
+                                x-kubernetes-int-or-string: true
+                              type:
+                                description: StartupBoostType selects how a startup
+                                  boost raises CPU.
+                                enum:
+                                - factor
+                                - quantity
+                                type: string
+                            required:
+                            - type
+                            type: object
+                            x-kubernetes-validations:
+                            - message: type factor requires factor and no quantity;
+                                type quantity requires quantity and no factor
+                              rule: 'self.type == ''factor'' ? (has(self.factor) &&
+                                !has(self.quantity)) : (has(self.quantity) && !has(self.factor))'
+                        required:
+                        - cpu
                         type: object
                       update_policy:
                         description: 'UpdatePolicy defines how pod updates are handled.
