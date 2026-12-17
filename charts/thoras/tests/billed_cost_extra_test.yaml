@@ -100,7 +100,7 @@ tests:
     asserts:
       - matchRegex:
           path: data["nginx.conf.template"]
-          pattern: '"extra": \{"cluster_name":'
+          pattern: '"extra": \{\}'
 
   - it: Notes the deprecated cluster_daily_cost key
     template: NOTES.txt
