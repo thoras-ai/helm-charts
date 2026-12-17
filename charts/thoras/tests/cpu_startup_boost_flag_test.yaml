@@ -1,0 +1,56 @@
+suite: CPU startup boost flag on the operator and worker
+templates:
+  - operator/deployment.yaml
+  - worker/deployment.yaml
+  - api-server-v2/deployment.yaml
+tests:
+  - it: Should leave SERVICE_CPU_STARTUP_BOOST_ENABLED off the operator by default
+    template: operator/deployment.yaml
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SERVICE_CPU_STARTUP_BOOST_ENABLED
+          any: true
+
+  - it: Should set SERVICE_CPU_STARTUP_BOOST_ENABLED on the operator when enableCpuStartupBoost is true
+    template: operator/deployment.yaml
+    set:
+      featureFlags.enableCpuStartupBoost: true
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SERVICE_CPU_STARTUP_BOOST_ENABLED
+            value: "true"
+
+  - it: Should leave SERVICE_CPU_STARTUP_BOOST_ENABLED off the worker by default
+    template: worker/deployment.yaml
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SERVICE_CPU_STARTUP_BOOST_ENABLED
+          any: true
+
+  - it: Should set SERVICE_CPU_STARTUP_BOOST_ENABLED on the worker when enableCpuStartupBoost is true
+    template: worker/deployment.yaml
+    set:
+      featureFlags.enableCpuStartupBoost: true
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SERVICE_CPU_STARTUP_BOOST_ENABLED
+            value: "true"
+
+  - it: Should never set SERVICE_CPU_STARTUP_BOOST_ENABLED on the API server
+    template: api-server-v2/deployment.yaml
+    set:
+      featureFlags.enableCpuStartupBoost: true
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SERVICE_CPU_STARTUP_BOOST_ENABLED
+          any: true
