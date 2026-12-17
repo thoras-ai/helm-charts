@@ -77,3 +77,67 @@ tests:
       - contains:
           path: rules
           content: {apiGroups: [""], resources: [pods/log], verbs: [get]}
+  - it: Worker and operator read in the release namespace when it is not listed
+    templates: &releaseReaders
+      - operator/rbac.yaml
+      - worker/rbac.yaml
+    set:
+      rbac.namespaces:
+        - workloads
+    asserts:
+      - containsDocument: {kind: Role, apiVersion: rbac.authorization.k8s.io/v1, name: thoras-operator-release-namespace, namespace: NAMESPACE, any: true}
+        template: operator/rbac.yaml
+      - containsDocument: {kind: RoleBinding, apiVersion: rbac.authorization.k8s.io/v1, name: thoras-operator-release-namespace, namespace: NAMESPACE, any: true}
+        template: operator/rbac.yaml
+      - containsDocument: {kind: Role, apiVersion: rbac.authorization.k8s.io/v1, name: thoras-worker-release-namespace, namespace: NAMESPACE, any: true}
+        template: worker/rbac.yaml
+      - containsDocument: {kind: RoleBinding, apiVersion: rbac.authorization.k8s.io/v1, name: thoras-worker-release-namespace, namespace: NAMESPACE, any: true}
+        template: worker/rbac.yaml
+  - it: Worker release-namespace Role grants the startup and heartbeat reads
+    template: worker/rbac.yaml
+    set:
+      rbac.namespaces:
+        - workloads
+    documentSelector: {path: "rules[0].verbs", value: [get, list]}
+    asserts:
+      - equal:
+          path: metadata.name
+          value: thoras-worker-release-namespace
+      - equal:
+          path: rules
+          value:
+            - {apiGroups: [""], resources: [pods], verbs: [get, list]}
+            - {apiGroups: [apps], resources: [deployments, statefulsets], verbs: [list]}
+            - {apiGroups: [metrics.k8s.io], resources: [pods], verbs: [list]}
+  - it: Operator release-namespace Role grants only pod reads
+    template: operator/rbac.yaml
+    set:
+      rbac.namespaces:
+        - workloads
+    documentSelector: {path: "rules[0].verbs", value: [get, list]}
+    asserts:
+      - equal:
+          path: metadata.name
+          value: thoras-operator-release-namespace
+      - equal:
+          path: rules
+          value:
+            - {apiGroups: [""], resources: [pods], verbs: [get, list]}
+  - it: No release-namespace Role when the release namespace is listed
+    templates: *releaseReaders
+    set:
+      rbac.namespaces:
+        - workloads
+        - NAMESPACE
+    asserts: &noReleaseRole
+      - not: true
+        containsDocument: {kind: Role, apiVersion: rbac.authorization.k8s.io/v1, name: thoras-operator-release-namespace, namespace: NAMESPACE, any: true}
+        template: operator/rbac.yaml
+      - not: true
+        containsDocument: {kind: Role, apiVersion: rbac.authorization.k8s.io/v1, name: thoras-worker-release-namespace, namespace: NAMESPACE, any: true}
+        template: worker/rbac.yaml
+  - it: No release-namespace Role in cluster-wide mode
+    templates: *releaseReaders
+    set:
+      rbac.namespaces: null
+    asserts: *noReleaseRole

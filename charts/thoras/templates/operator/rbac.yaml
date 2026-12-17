@@ -211,3 +211,34 @@ subjects:
 - kind: ServiceAccount
   name: {{ .Values.thorasOperator.serviceAccount.name }}
   namespace: {{ .Release.Namespace }}
+{{- if include "thoras.releaseNamespaceUnlisted" . }}
+{{- /* The workload Roles above leave out the release namespace. The operator reads its own pod for the startup record. */}}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: thoras-operator-release-namespace
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "thoras.resourceLabels" (dict "root" . "component" .Values.thorasOperator.labels) | nindent 4 }}
+rules:
+- apiGroups: [""]
+  resources: ["pods"]
+  verbs: ["get", "list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: thoras-operator-release-namespace
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "thoras.resourceLabels" (dict "root" . "component" .Values.thorasOperator.labels) | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: thoras-operator-release-namespace
+subjects:
+- kind: ServiceAccount
+  name: {{ .Values.thorasOperator.serviceAccount.name }}
+  namespace: {{ .Release.Namespace }}
+{{- end }}
