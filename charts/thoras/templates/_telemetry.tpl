@@ -6,6 +6,18 @@
 {{- end -}}
 
 {{/*
+SERVICE_TELEMETRY_URL for a Thoras component that sends records to the
+forwarder: the platform's alert and error events. Empty output when telemetry
+is off, so the component sends nothing.
+*/}}
+{{- define "thoras.telemetryEnv" -}}
+{{- if include "thoras.telemetryEnabled" . -}}
+- name: SERVICE_TELEMETRY_URL
+  value: "http://thoras-telemetry:{{ .Values.telemetry.port | default 80 }}"
+{{- end }}
+{{- end -}}
+
+{{/*
 Gateway address split for Fluent Bit's http output, which takes host, port and
 uri separately. Fails unless telemetry.endpoint is an https:// URL with a host.
 */}}

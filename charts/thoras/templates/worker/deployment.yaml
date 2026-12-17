@@ -90,6 +90,7 @@ spec:
             value: "{{ .Values.thorasWorker.slackErrorsEnabled | default .Values.slackErrorsEnabled }}"
           - name: "SERVICE_LOG_LEVEL"
             value: {{ default .Values.logLevel .Values.thorasWorker.logLevel }}
+          {{- with include "thoras.telemetryEnv" . }}{{- . | nindent 10 }}{{- end }}
           - name: SERVICE_CLUSTER_NAME
             value: "{{ .Values.cluster.name }}"
           - name: SERVICE_QUERIES_PER_SECOND
