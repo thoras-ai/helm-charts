@@ -1,22 +1,4 @@
 {{- /* Reads go through `default dict` and `dig` so `helm upgrade --reuse-values --set gpu.enabled=true` renders against stored values that predate the gpu block. */}}
-{{- $gpu := .Values.gpu | default dict }}
-{{- if $gpu.enabled }}
-{{- $name := include "thoras.gpuDatabaseName" . }}
-{{- $port := .Values.metricsCollector.timescale.containerPort | int }}
----
-apiVersion: v1
-kind: Service
-metadata:
-  name: {{ $name }}
-  namespace: {{ .Release.Namespace }}
-  labels:
-    {{- include "thoras.resourceLabels" (dict "root" .) | nindent 4 }}
-spec:
-  ports:
-  - name: postgres
-    port: {{ $port }}
-    protocol: TCP
-    targetPort: {{ $port }}
-  selector:
-    app: {{ $name }}
+{{- if (.Values.gpu | default dict).enabled }}
+{{- include "thoras-gpu.databaseService" (dict "root" . "c" (include "thoras.gpuLibConfig" . | fromYaml)) }}
 {{- end }}

@@ -1162,60 +1162,11 @@ so fall back to the default; an explicit 0 must still render as "0".
 {{- if kindIs "invalid" $warmup -}}2h{{- else -}}{{ toString $warmup }}{{- end -}}
 {{- end }}
 
-{{/*
-Port of gpu.prometheus.url, for the GPU worker's NetworkPolicy egress: the
-explicit port, else 443 for https and 80 for http. Empty when the URL is empty.
-Fails on a URL that is not http(s) with a host.
-*/}}
-{{- define "thoras.gpuPrometheusPort" -}}
-{{- $url := dig "prometheus" "url" "" (.Values.gpu | default dict) -}}
-{{- if $url -}}
-{{- $u := urlParse $url -}}
-{{- if not (and (has $u.scheme (list "http" "https")) $u.host) -}}
-{{- fail (printf "gpu.prometheus.url must be an http:// or https:// URL with a host, such as http://prometheus-server.monitoring.svc:9090; got %q" $url) -}}
-{{- end -}}
-{{- $port := regexFind "[0-9]+$" (regexFind ":[0-9]+$" $u.host) -}}
-{{- if $port -}}{{ $port }}{{- else if eq $u.scheme "https" -}}443{{- else -}}80{{- end -}}
-{{- end -}}
-{{- end }}
-
 {{/* Name of the GPU database Deployment, Service and pod label. */}}
 {{- define "thoras.gpuDatabaseName" -}}thoras-gpu-database{{- end -}}
 
 {{/* Database the GPU worker and api-server use on the GPU database. */}}
 {{- define "thoras.gpuDatabaseDbName" -}}gpu{{- end -}}
-
-{{/*
-Size of the GPU database PVC. gpu.database.persistence.size when set, else
-gpu.maxStorageMB plus 50% headroom, rounded up to whole Gi. Fails on a size
-below gpu.maxStorageMB plus 25%, which leaves no room for WAL and compression
-work once the tables reach the cap, and on gpu.maxStorageMB 0, which leaves
-the disk with no cap at all. Nil-safe for --reuse-values.
-*/}}
-{{- define "thoras.gpuDatabasePvcSize" -}}
-{{- $gpu := .Values.gpu | default dict -}}
-{{- $maxMB := dig "maxStorageMB" 2048 $gpu | int -}}
-{{- if le $maxMB 0 -}}
-{{- fail (printf "gpu.maxStorageMB must be above 0 when gpu.enabled is true: the GPU database's disk fills with no cap. Got %d" $maxMB) -}}
-{{- end -}}
-{{- $size := dig "database" "persistence" "size" "" $gpu | toString -}}
-{{- if $size -}}
-{{- $m := regexFindAll "^[1-9][0-9]*(Mi|Gi|Ti)$" $size -1 -}}
-{{- if not $m -}}
-{{- fail (printf "gpu.database.persistence.size must be a whole number of Mi, Gi or Ti, such as 5Gi; got %q" $size) -}}
-{{- end -}}
-{{- $n := regexFind "^[0-9]+" $size | int -}}
-{{- $unit := regexFind "(Mi|Gi|Ti)$" $size -}}
-{{- $mi := $n -}}
-{{- if eq $unit "Gi" -}}{{- $mi = mul $n 1024 -}}{{- else if eq $unit "Ti" -}}{{- $mi = mul $n 1048576 -}}{{- end -}}
-{{- if lt (mul $mi 4) (mul $maxMB 5) -}}
-{{- fail (printf "gpu.database.persistence.size %s is below gpu.maxStorageMB (%d) plus 25%%: raise it to at least %dMi, lower gpu.maxStorageMB, or leave the size empty to derive it" $size $maxMB (div (add (mul $maxMB 5) 3) 4)) -}}
-{{- end -}}
-{{- $size -}}
-{{- else -}}
-{{- printf "%dGi" (div (add (mul $maxMB 3) 2047) 2048) -}}
-{{- end -}}
-{{- end -}}
 
 {{/*
 Combinations the GPU database does not support. Called from its templates.
@@ -1224,5 +1175,26 @@ Combinations the GPU database does not support. Called from its templates.
 {{- if include "thoras.fipsEnabled" . -}}
 {{- fail "gpu.enabled is not supported with fips.enabled: the GPU database runs the bundled TimescaleDB image, which has no FIPS build. Turn gpu.enabled off" -}}
 {{- end -}}
-{{- $_ := include "thoras.gpuDatabasePvcSize" . -}}
+{{- $_ := include "thoras-gpu.databasePvcSize" . -}}
+{{- end -}}
+
+{{/*
+Names and parts of the GPU collector objects, for the thoras-gpu library's
+templates. Usage: (dict "root" . "c" (include "thoras.gpuLibConfig" . | fromYaml))
+*/}}
+{{- define "thoras.gpuLibConfig" -}}
+helpers: thoras
+workerName: thoras-gpu-worker
+clusterRoleName: thoras-gpu-worker
+workerPolicyName: {{ .Release.Name }}-gpu-worker
+databaseName: {{ include "thoras.gpuDatabaseName" . }}
+databaseDbName: {{ include "thoras.gpuDatabaseDbName" . }}
+databasePolicyName: {{ .Release.Name }}-gpu-database
+databaseClients:
+  - thoras-gpu-worker
+  - thoras-api-server-v2
+databaseClientsComment: Only the GPU worker and api-server reach the GPU database
+registrySecretName: thoras-secret-registry
+monitorConfig: true
+export: false
 {{- end -}}
