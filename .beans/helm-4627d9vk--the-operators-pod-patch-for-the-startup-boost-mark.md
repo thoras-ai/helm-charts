@@ -26,8 +26,8 @@ updated_at: 2026-12-18T15:00:58Z
 - The `thoras-operator-startup-boost-marker` ValidatingAdmissionPolicy and its binding render only with the flag on.
 - It matches pod UPDATEs (patches arrive as updates) on the main resource only, so `pods/resize` and `pods/status` are not affected, and only requests from the operator's service account, matched by username.
 - It refuses a patch that changes the pod spec, labels, finalizers, owner references, or any annotation except the marker.
-- It also refuses adding the marker to a pod without one. The undo only shrinks or removes a marker, so the operator's patch right cannot mark a pod.
-- `failurePolicy: Fail` and `validationActions: [Deny]`.
+- It also refuses adding the marker to a pod without one, so the operator's patch right cannot mark an unmarked pod. It can still rewrite the value of an existing marker; the undo only shrinks or removes it.
+- `failurePolicy: Fail` and `validationActions: [Deny]`. Each validation answers `Forbidden`, which the operator handles as it does a missing grant: it leaves the marker and retries nothing. An `Invalid` answer would make it retry the patch indefinitely, for example when another admission webhook changes the pod in the same update.
 - No capability check: `helm template` without cluster API versions does not list ValidatingAdmissionPolicy, and a check would fail GitOps renders. On a cluster without the API (before Kubernetes 1.30) the install fails on the unknown kind; the boost needs 1.33 anyway.
 
 ## Options considered
@@ -39,6 +39,7 @@ updated_at: 2026-12-18T15:00:58Z
 ## Consequences
 
 - Turning the flag off removes the grant and the policy together; the operator then leaves markers in place, which the platform treats as inert.
+- Helm does not order ValidatingAdmissionPolicy before RBAC, so when the flag is turned on the grant can be active for a few seconds before the policy is.
 - A renamed operator service account (`thorasOperator.serviceAccount.name`) is matched by the policy.
 
 ## Provenance

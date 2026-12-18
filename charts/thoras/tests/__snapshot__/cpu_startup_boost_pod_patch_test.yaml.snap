@@ -1,0 +1,36 @@
+Refuses every other change in the operator's pod patches:
+  1: |
+    failurePolicy: Fail
+    matchConditions:
+      - expression: request.userInfo.username == "system:serviceaccount:thoras:thoras-operator"
+        name: operator-service-account
+    matchConstraints:
+      resourceRules:
+        - apiGroups:
+            - ""
+          apiVersions:
+            - v1
+          operations:
+            - UPDATE
+          resources:
+            - pods
+    validations:
+      - expression: object.spec == oldObject.spec
+        message: the operator may change only the thoras.ai/startup-boost annotation of a pod, not its spec
+        reason: Forbidden
+      - expression: object.metadata.?labels.orValue({}) == oldObject.metadata.?labels.orValue({}) && object.metadata.?finalizers.orValue([]) == oldObject.metadata.?finalizers.orValue([]) && object.metadata.?ownerReferences.orValue([]) == oldObject.metadata.?ownerReferences.orValue([])
+        message: the operator may change only the thoras.ai/startup-boost annotation of a pod, not its labels, finalizers or owners
+        reason: Forbidden
+      - expression: variables.newAnnotations.all(k, k == variables.marker || (k in variables.oldAnnotations && variables.oldAnnotations[k] == variables.newAnnotations[k])) && variables.oldAnnotations.all(k, k == variables.marker || k in variables.newAnnotations)
+        message: the operator may change only the thoras.ai/startup-boost annotation of a pod
+        reason: Forbidden
+      - expression: '!(variables.marker in variables.newAnnotations) || variables.marker in variables.oldAnnotations'
+        message: the operator may not add the thoras.ai/startup-boost annotation to a pod
+        reason: Forbidden
+    variables:
+      - expression: '''thoras.ai/startup-boost'''
+        name: marker
+      - expression: oldObject.metadata.?annotations.orValue({})
+        name: oldAnnotations
+      - expression: object.metadata.?annotations.orValue({})
+        name: newAnnotations

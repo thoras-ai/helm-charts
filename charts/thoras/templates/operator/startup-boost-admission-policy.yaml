@@ -2,7 +2,8 @@
 # The operator's patch on pods exists only to remove the thoras.ai/startup-boost
 # marker. RBAC cannot scope a verb to one annotation, so this policy refuses
 # any pod patch from the operator's service account that changes anything else,
-# or that adds the marker to a pod without one.
+# or that adds the marker to a pod without one. A refusal is Forbidden, which
+# the operator handles like a missing grant: it leaves the marker.
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicy
 metadata:
@@ -34,17 +35,21 @@ spec:
   validations:
   - expression: object.spec == oldObject.spec
     message: the operator may change only the thoras.ai/startup-boost annotation of a pod, not its spec
+    reason: Forbidden
   - expression: >-
       object.metadata.?labels.orValue({}) == oldObject.metadata.?labels.orValue({}) &&
       object.metadata.?finalizers.orValue([]) == oldObject.metadata.?finalizers.orValue([]) &&
       object.metadata.?ownerReferences.orValue([]) == oldObject.metadata.?ownerReferences.orValue([])
     message: the operator may change only the thoras.ai/startup-boost annotation of a pod, not its labels, finalizers or owners
+    reason: Forbidden
   - expression: >-
       variables.newAnnotations.all(k, k == variables.marker || (k in variables.oldAnnotations && variables.oldAnnotations[k] == variables.newAnnotations[k])) &&
       variables.oldAnnotations.all(k, k == variables.marker || k in variables.newAnnotations)
     message: the operator may change only the thoras.ai/startup-boost annotation of a pod
+    reason: Forbidden
   - expression: "!(variables.marker in variables.newAnnotations) || variables.marker in variables.oldAnnotations"
     message: the operator may not add the thoras.ai/startup-boost annotation to a pod
+    reason: Forbidden
 ---
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicyBinding

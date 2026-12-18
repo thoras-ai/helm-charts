@@ -111,3 +111,26 @@ tests:
           path: spec.matchConditions[0].expression
           value: request.userInfo.username == "system:serviceaccount:thoras:custom-operator"
         documentIndex: 0
+
+  - it: Never grants the worker or API server patch on pods in rbac.namespaces
+    templates:
+      - worker/rbac.yaml
+      - api-server-v2/rbac.yaml
+    set:
+      featureFlags.enableCpuStartupBoost: true
+      thorasApiServerV2.rbac.create: true
+      rbac.namespaces: [app-a]
+    asserts:
+      - notContains:
+          path: rules
+          content: {apiGroups: [""], resources: [pods], verbs: [patch]}
+        documentSelector: {path: kind, value: Role, matchMany: true, skipEmptyTemplates: true}
+
+  - it: Refuses every other change in the operator's pod patches
+    template: operator/startup-boost-admission-policy.yaml
+    set:
+      featureFlags.enableCpuStartupBoost: true
+    documentIndex: 0
+    asserts:
+      - matchSnapshot:
+          path: spec
