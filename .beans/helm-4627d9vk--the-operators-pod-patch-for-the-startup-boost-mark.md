@@ -9,10 +9,11 @@ decided_at: 2026-12-18
 refs:
     - linear:THO-625
     - commit:ad518d9
+    - commit:aa9c6c7
     - code:charts/thoras/templates/operator/startup-boost-admission-policy.yaml
     - code:charts/thoras/templates/operator/rbac.yaml
 created_at: 2026-12-18T15:00:58Z
-updated_at: 2026-12-18T15:00:58Z
+updated_at: 2026-12-18T21:17:53Z
 ---
 
 ## Context
@@ -24,19 +25,20 @@ updated_at: 2026-12-18T15:00:58Z
 
 - With `featureFlags.enableCpuStartupBoost` on, the `thoras-operator` role grants `patch` on pods. It is part of the role `rbac.namespaces` fans out, so it follows that scoping. The worker and API server never get it.
 - The `thoras-operator-startup-boost-marker` ValidatingAdmissionPolicy and its binding render only with the flag on.
-- It matches pod UPDATEs (patches arrive as updates) on the main resource only, so `pods/resize` and `pods/status` are not affected, and only requests from the operator's service account, matched by username.
+- It matches pod UPDATEs (patches arrive as updates) on the main resource and `pods/status`, and only requests from the operator's service account, matched by username. `pods/status` is included because the operator's existing `*/status` grant reaches it and the pod status strategy keeps metadata changes; the operator never writes pod status. `pods/resize` is not matched. Decided 2026-12-18.
 - It refuses a patch that changes the pod spec, labels, finalizers, owner references, or any annotation except the marker.
 - It also refuses adding the marker to a pod without one, so the operator's patch right cannot mark an unmarked pod.
 - It allows any change to an existing marker's value. The undo needs that: in a pod whose containers' boosts end at different times, it clears the finished containers' entries and writes the remaining JSON back (`clearMarker` in the operator; platform bean plat-hx534zjq and its tests "undoes each container at its own time" and "clears an ended entry in a pass of its own, without resizing").
 - A rewritten value stays within the marker's bound in platform bean plat-zjw9z3lq: the marker is an untrusted hint that never sets a resize target, so a rewrite can at most delay CPU correction until the undo runs or lower CPU to Thoras's own plan, never below `lowerbound`, and never restarts a container.
 - `failurePolicy: Fail` and `validationActions: [Deny]`. Each validation answers `Forbidden`, which the operator handles as it does a missing grant: it leaves the marker and goes on with the pass. An `Invalid` answer would fail the pass and requeue it with backoff, for example when another admission webhook changes the pod in the same update.
-- No capability check: `helm template` without cluster API versions does not list ValidatingAdmissionPolicy, and a check would fail GitOps renders. On a cluster without the API (before Kubernetes 1.30) the install fails on the unknown kind; the boost needs 1.33 anyway.
+- With the flag on, the render fails with a message naming Kubernetes 1.30 unless `.Capabilities.APIVersions` lists `admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy` or `.Capabilities.KubeVersion` is 1.30 or newer. `helm template` without cluster API versions lists no kinds, so the version check keeps offline and GitOps renders working; a live cluster before 1.30 lists no such kind and reports its own version. Decided 2026-12-18.
 
 ## Options considered
 
 - Allow any change to the marker, including adding it: rejected. Nothing in the operator adds it, and a marker on a pod exempts it from parts of sizing.
 - Allow only removing the marker or leaving it unchanged: rejected. It refuses the undo's partial clear in multi-container pods, so a finished container's entry would stay until its last sibling's boost ends.
-- Gate the policy and the grant on `.Capabilities`: rejected for the GitOps render above.
+- No capability check, failing on the unknown kind at install: rejected. The error names neither the flag nor the version it needs.
+- Check `.Capabilities.APIVersions` alone: rejected. `helm template` without cluster API versions would fail every offline render with the flag on.
 - A separate ClusterRole for the pod patch: rejected. Adding the rule to the existing operator role keeps `rbac.namespaces` scoping without a second fan-out.
 
 ## Consequences
