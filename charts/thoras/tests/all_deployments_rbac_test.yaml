@@ -93,7 +93,7 @@ tests:
         template: worker/rbac.yaml
       - containsDocument: {kind: RoleBinding, apiVersion: rbac.authorization.k8s.io/v1, name: thoras-worker-release-namespace, namespace: NAMESPACE, any: true}
         template: worker/rbac.yaml
-  - it: Worker release-namespace Role grants the startup and heartbeat reads
+  - it: Worker release-namespace Role grants pod, workload and pod-metrics reads
     template: worker/rbac.yaml
     set:
       rbac.namespaces:

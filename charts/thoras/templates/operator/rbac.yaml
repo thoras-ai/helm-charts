@@ -212,7 +212,7 @@ subjects:
   name: {{ .Values.thorasOperator.serviceAccount.name }}
   namespace: {{ .Release.Namespace }}
 {{- if include "thoras.releaseNamespaceUnlisted" . }}
-{{- /* The workload Roles above leave out the release namespace. The operator reads its own pod for the startup record. */}}
+{{- /* The workload Roles above leave out the release namespace. */}}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role

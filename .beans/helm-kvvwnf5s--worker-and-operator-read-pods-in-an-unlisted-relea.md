@@ -7,7 +7,6 @@ tags:
     - chart
     - rbac
     - namespaced-mode
-    - telemetry
 decided_at: 2026-12-17
 refs:
     - linear:THO-333
@@ -22,14 +21,13 @@ updated_at: 2026-12-17T20:17:39Z
 ---
 
 ## Context
-The worker and operator send a startup record that reads the component's own pod in the release namespace (THO-333).
-The worker's heartbeat lists pods, Deployments, StatefulSets and pod metrics in the release namespace.
+The worker and operator read pods in the release namespace, and the worker also lists Deployments, StatefulSets and pod metrics there (THO-333).
 With `rbac.namespaces` set, workload reads are granted only in the listed namespaces (helm-aa4o0jqe). An install that does not list the release namespace gets a forbidden error on these reads.
 
 ## Decision
 - When `rbac.namespaces` is set and does not list the release namespace, the chart renders a `thoras-worker-release-namespace` and a `thoras-operator-release-namespace` Role and RoleBinding in the release namespace.
 - The worker Role grants `get` and `list` on `pods`, `list` on `apps/deployments` and `apps/statefulsets`, and `list` on `metrics.k8s.io/pods`.
-- The operator Role grants `get` on `pods`. The startup record reads only the operator's own pod.
+- The operator Role grants `get` on `pods` in the release namespace.
 - In cluster-wide mode, and when the release namespace is listed, neither Role renders.
 - In those modes the workload ClusterRoles and Roles already grant these reads. A chart test asserts that the cluster-wide ClusterRoles keep them, so narrowing `thoras.workloadReadRules` fails a test.
 
