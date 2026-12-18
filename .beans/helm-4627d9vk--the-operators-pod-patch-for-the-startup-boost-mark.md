@@ -26,13 +26,16 @@ updated_at: 2026-12-18T15:00:58Z
 - The `thoras-operator-startup-boost-marker` ValidatingAdmissionPolicy and its binding render only with the flag on.
 - It matches pod UPDATEs (patches arrive as updates) on the main resource only, so `pods/resize` and `pods/status` are not affected, and only requests from the operator's service account, matched by username.
 - It refuses a patch that changes the pod spec, labels, finalizers, owner references, or any annotation except the marker.
-- It also refuses adding the marker to a pod without one, so the operator's patch right cannot mark an unmarked pod. It can still rewrite the value of an existing marker; the undo only shrinks or removes it.
+- It also refuses adding the marker to a pod without one, so the operator's patch right cannot mark an unmarked pod.
+- It allows any change to an existing marker's value. The undo needs that: in a pod whose containers' boosts end at different times, it clears the finished containers' entries and writes the remaining JSON back (`clearMarker` in the operator; platform bean plat-hx534zjq and its tests "undoes each container at its own time" and "clears an ended entry in a pass of its own, without resizing").
+- A rewritten value stays within the marker's bound in platform bean plat-zjw9z3lq: the marker is an untrusted hint that never sets a resize target, so a rewrite can at most delay CPU correction until the undo runs or lower CPU to Thoras's own plan, never below `lowerbound`, and never restarts a container.
 - `failurePolicy: Fail` and `validationActions: [Deny]`. Each validation answers `Forbidden`, which the operator handles as it does a missing grant: it leaves the marker and goes on with the pass. An `Invalid` answer would fail the pass and requeue it with backoff, for example when another admission webhook changes the pod in the same update.
 - No capability check: `helm template` without cluster API versions does not list ValidatingAdmissionPolicy, and a check would fail GitOps renders. On a cluster without the API (before Kubernetes 1.30) the install fails on the unknown kind; the boost needs 1.33 anyway.
 
 ## Options considered
 
 - Allow any change to the marker, including adding it: rejected. Nothing in the operator adds it, and a marker on a pod exempts it from parts of sizing.
+- Allow only removing the marker or leaving it unchanged: rejected. It refuses the undo's partial clear in multi-container pods, so a finished container's entry would stay until its last sibling's boost ends.
 - Gate the policy and the grant on `.Capabilities`: rejected for the GitOps render above.
 - A separate ClusterRole for the pod patch: rejected. Adding the rule to the existing operator role keeps `rbac.namespaces` scoping without a second fan-out.
 
