@@ -6,6 +6,9 @@ templates:
   - api-server-v2/rbac.yaml
 release:
   namespace: thoras
+capabilities:
+  majorVersion: 1
+  minorVersion: 33
 tests:
   - it: Grants no patch on pods by default
     template: operator/rbac.yaml
@@ -83,7 +86,7 @@ tests:
         documentIndex: 0
       - equal:
           path: spec.matchConstraints.resourceRules
-          value: [{apiGroups: [""], apiVersions: [v1], operations: [UPDATE], resources: [pods]}]
+          value: [{apiGroups: [""], apiVersions: [v1], operations: [UPDATE], resources: [pods, pods/status]}]
         documentIndex: 0
       - equal:
           path: spec.matchConditions[0].expression
@@ -100,6 +103,39 @@ tests:
           path: spec.validationActions
           value: [Deny]
         documentIndex: 1
+
+  - it: Refuses enableCpuStartupBoost on a cluster without ValidatingAdmissionPolicy
+    template: operator/startup-boost-admission-policy.yaml
+    set:
+      featureFlags.enableCpuStartupBoost: true
+    capabilities:
+      majorVersion: 1
+      minorVersion: 29
+    asserts:
+      - failedTemplate:
+          errorPattern: needs admissionregistration.k8s.io/v1 ValidatingAdmissionPolicy \(Kubernetes 1.30 or newer\)
+
+  - it: Renders the admission policy when the cluster lists ValidatingAdmissionPolicy
+    template: operator/startup-boost-admission-policy.yaml
+    set:
+      featureFlags.enableCpuStartupBoost: true
+    capabilities:
+      majorVersion: 1
+      minorVersion: 29
+      apiVersions:
+        - admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy
+    asserts:
+      - hasDocuments:
+          count: 2
+
+  - it: Renders on Kubernetes 1.29 with the flag off
+    template: operator/startup-boost-admission-policy.yaml
+    capabilities:
+      majorVersion: 1
+      minorVersion: 29
+    asserts:
+      - hasDocuments:
+          count: 0
 
   - it: Matches a renamed operator service account
     template: operator/startup-boost-admission-policy.yaml

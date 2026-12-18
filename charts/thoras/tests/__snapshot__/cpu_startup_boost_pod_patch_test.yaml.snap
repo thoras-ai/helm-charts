@@ -14,6 +14,7 @@ Refuses every other change in the operator's pod patches:
             - UPDATE
           resources:
             - pods
+            - pods/status
     validations:
       - expression: object.spec == oldObject.spec
         message: the operator may change only the thoras.ai/startup-boost annotation of a pod, not its spec

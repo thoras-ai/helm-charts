@@ -1,9 +1,15 @@
 {{- if .Values.featureFlags.enableCpuStartupBoost }}
+{{- /* helm template lists no kinds offline, so its default Kubernetes version stands in there. */}}
+{{- if not (or (.Capabilities.APIVersions.Has "admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy") (semverCompare ">=1.30-0" .Capabilities.KubeVersion.Version)) }}
+{{- fail "featureFlags.enableCpuStartupBoost needs admissionregistration.k8s.io/v1 ValidatingAdmissionPolicy (Kubernetes 1.30 or newer) to fence the operator's pod patch" }}
+{{- end }}
 # The operator's patch on pods exists only to remove the thoras.ai/startup-boost
 # marker. RBAC cannot scope a verb to one annotation, so this policy refuses
 # any pod patch from the operator's service account that changes anything else,
-# or that adds the marker to a pod without one. A refusal is Forbidden, which
-# the operator handles like a missing grant: it leaves the marker.
+# or that adds the marker to a pod without one. It also covers pods/status,
+# which the operator's status grant reaches and which keeps metadata changes;
+# the operator never writes pod status. A refusal is Forbidden, which the
+# operator handles like a missing grant: it leaves the marker.
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicy
 metadata:
@@ -22,6 +28,7 @@ spec:
       - UPDATE
       resources:
       - pods
+      - pods/status
   matchConditions:
   - name: operator-service-account
     expression: request.userInfo.username == {{ printf "system:serviceaccount:%s:%s" .Release.Namespace .Values.thorasOperator.serviceAccount.name | quote }}
