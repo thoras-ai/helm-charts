@@ -1,0 +1,113 @@
+suite: CPU startup boost marker removal
+templates:
+  - operator/rbac.yaml
+  - operator/startup-boost-admission-policy.yaml
+  - worker/rbac.yaml
+  - api-server-v2/rbac.yaml
+release:
+  namespace: thoras
+tests:
+  - it: Grants no patch on pods by default
+    template: operator/rbac.yaml
+    asserts:
+      - notContains:
+          path: rules
+          content: {apiGroups: [""], resources: [pods], verbs: [patch]}
+        documentSelector: {path: '$[?(@.kind == "ClusterRole")].metadata.name', value: thoras-operator}
+
+  - it: Grants the operator patch on pods when enableCpuStartupBoost is true
+    template: operator/rbac.yaml
+    set:
+      featureFlags.enableCpuStartupBoost: true
+    asserts:
+      - contains:
+          path: rules
+          content: {apiGroups: [""], resources: [pods], verbs: [patch]}
+        documentSelector: {path: '$[?(@.kind == "ClusterRole")].metadata.name', value: thoras-operator}
+      - equal:
+          path: subjects
+          value: [{kind: ServiceAccount, name: thoras-operator, namespace: thoras}]
+        documentSelector: {path: '$[?(@.kind == "ClusterRoleBinding")].metadata.name', value: thoras-operator}
+
+  - it: Grants patch on pods only in rbac.namespaces when set
+    template: operator/rbac.yaml
+    set:
+      featureFlags.enableCpuStartupBoost: true
+      rbac.namespaces: [app-a, app-b]
+    asserts:
+      - contains:
+          path: rules
+          content: {apiGroups: [""], resources: [pods], verbs: [patch]}
+        documentSelector: {path: '$[?(@.kind == "Role")].metadata.namespace', value: app-a}
+      - contains:
+          path: rules
+          content: {apiGroups: [""], resources: [pods], verbs: [patch]}
+        documentSelector: {path: '$[?(@.kind == "Role")].metadata.namespace', value: app-b}
+      - notContains:
+          path: rules
+          content: {apiGroups: [""], resources: [pods], verbs: [patch]}
+        documentSelector: {path: kind, value: ClusterRole, matchMany: true}
+
+  - it: Never grants the worker or API server patch on pods
+    templates:
+      - worker/rbac.yaml
+      - api-server-v2/rbac.yaml
+    set:
+      featureFlags.enableCpuStartupBoost: true
+      thorasApiServerV2.rbac.create: true
+    asserts:
+      - notContains:
+          path: rules
+          content: {apiGroups: [""], resources: [pods], verbs: [patch]}
+        documentSelector: {path: kind, value: ClusterRole, matchMany: true, skipEmptyTemplates: true}
+
+  - it: Renders no admission policy by default
+    template: operator/startup-boost-admission-policy.yaml
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: Fences the operator's pod patches to the marker when enableCpuStartupBoost is true
+    template: operator/startup-boost-admission-policy.yaml
+    set:
+      featureFlags.enableCpuStartupBoost: true
+    asserts:
+      - hasDocuments:
+          count: 2
+      - isKind:
+          of: ValidatingAdmissionPolicy
+        documentIndex: 0
+      - equal:
+          path: spec.failurePolicy
+          value: Fail
+        documentIndex: 0
+      - equal:
+          path: spec.matchConstraints.resourceRules
+          value: [{apiGroups: [""], apiVersions: [v1], operations: [UPDATE], resources: [pods]}]
+        documentIndex: 0
+      - equal:
+          path: spec.matchConditions[0].expression
+          value: request.userInfo.username == "system:serviceaccount:thoras:thoras-operator"
+        documentIndex: 0
+      - isKind:
+          of: ValidatingAdmissionPolicyBinding
+        documentIndex: 1
+      - equal:
+          path: spec.policyName
+          value: thoras-operator-startup-boost-marker
+        documentIndex: 1
+      - equal:
+          path: spec.validationActions
+          value: [Deny]
+        documentIndex: 1
+
+  - it: Matches a renamed operator service account
+    template: operator/startup-boost-admission-policy.yaml
+    set:
+      featureFlags.enableCpuStartupBoost: true
+      thorasOperator.serviceAccount.name: custom-operator
+    asserts:
+      - equal:
+          path: spec.matchConditions[0].expression
+          value: request.userInfo.username == "system:serviceaccount:thoras:custom-operator"
+        documentIndex: 0
