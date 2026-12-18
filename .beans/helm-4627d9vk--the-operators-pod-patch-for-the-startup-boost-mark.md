@@ -1,0 +1,46 @@
+---
+# helm-4627d9vk
+title: The operator's pod patch for the startup boost marker is granted with the boost flag and fenced by a ValidatingAdmissionPolicy
+status: accepted
+type: decision
+tags:
+    - startup-boost
+decided_at: 2026-12-18
+refs:
+    - linear:THO-625
+    - commit:ad518d9
+    - code:charts/thoras/templates/operator/startup-boost-admission-policy.yaml
+    - code:charts/thoras/templates/operator/rbac.yaml
+created_at: 2026-12-18T15:00:58Z
+updated_at: 2026-12-18T15:00:58Z
+---
+
+## Context
+
+- The startup boost undo in the operator removes the `thoras.ai/startup-boost` marker when a boost ends, which needs `patch` on pods (THO-625).
+- The platform decision this implements: patch on pods only with the boost flag, only for the service account that runs the undo, fenced by a ValidatingAdmissionPolicy that lets its pod patches change only the marker.
+
+## Decision
+
+- With `featureFlags.enableCpuStartupBoost` on, the `thoras-operator` role grants `patch` on pods. It is part of the role `rbac.namespaces` fans out, so it follows that scoping. The worker and API server never get it.
+- The `thoras-operator-startup-boost-marker` ValidatingAdmissionPolicy and its binding render only with the flag on.
+- It matches pod UPDATEs (patches arrive as updates) on the main resource only, so `pods/resize` and `pods/status` are not affected, and only requests from the operator's service account, matched by username.
+- It refuses a patch that changes the pod spec, labels, finalizers, owner references, or any annotation except the marker.
+- It also refuses adding the marker to a pod without one. The undo only shrinks or removes a marker, so the operator's patch right cannot mark a pod.
+- `failurePolicy: Fail` and `validationActions: [Deny]`.
+- No capability check: `helm template` without cluster API versions does not list ValidatingAdmissionPolicy, and a check would fail GitOps renders. On a cluster without the API (before Kubernetes 1.30) the install fails on the unknown kind; the boost needs 1.33 anyway.
+
+## Options considered
+
+- Allow any change to the marker, including adding it: rejected. Nothing in the operator adds it, and a marker on a pod exempts it from parts of sizing.
+- Gate the policy and the grant on `.Capabilities`: rejected for the GitOps render above.
+- A separate ClusterRole for the pod patch: rejected. Adding the rule to the existing operator role keeps `rbac.namespaces` scoping without a second fan-out.
+
+## Consequences
+
+- Turning the flag off removes the grant and the policy together; the operator then leaves markers in place, which the platform treats as inert.
+- A renamed operator service account (`thorasOperator.serviceAccount.name`) is matched by the policy.
+
+## Provenance
+
+Stated: THO-625, THO-621. Checked on a Kubernetes 1.37 minikube: the operator's service account could remove or shrink the marker and was refused for label, annotation, finalizer, image and marker-add changes.
