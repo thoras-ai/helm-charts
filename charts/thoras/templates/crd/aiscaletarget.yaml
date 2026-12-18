@@ -1312,12 +1312,13 @@ spec:
                               description: |-
                                 CPUStartupBoost raises a container's CPU request at pod creation, along with
                                 the limit derived from it, until the pod has been Ready for DurationSeconds.
-                                Thoras then lowers the CPU in place, in every update mode, to the current
+                                Thoras then lowers the CPU in place, in every update mode: to the current
                                 recommendation within the container's bounds, or to the workload template's
-                                request when there is no recommendation yet. Ending a boost never raises CPU
-                                and never evicts or restarts the pod. A pod still not Ready 2h after creation
-                                has its boost ended then. The boosted request never exceeds the container's
-                                cpu upperbound.
+                                request when there is no recommendation yet or the AST has left autonomous
+                                mode. Ending a boost never raises CPU and never evicts or restarts the pod;
+                                when the target is not lower, the CPU is left to ordinary sizing. A pod
+                                still not Ready 2h after creation has its boost ended then. The boosted
+                                request never exceeds the container's cpu upperbound.
                               properties:
                                 duration_seconds:
                                   description: |-
@@ -1713,12 +1714,13 @@ spec:
                         description: |-
                           CPUStartupBoost raises a container's CPU request at pod creation, along with
                           the limit derived from it, until the pod has been Ready for DurationSeconds.
-                          Thoras then lowers the CPU in place, in every update mode, to the current
+                          Thoras then lowers the CPU in place, in every update mode: to the current
                           recommendation within the container's bounds, or to the workload template's
-                          request when there is no recommendation yet. Ending a boost never raises CPU
-                          and never evicts or restarts the pod. A pod still not Ready 2h after creation
-                          has its boost ended then. The boosted request never exceeds the container's
-                          cpu upperbound.
+                          request when there is no recommendation yet or the AST has left autonomous
+                          mode. Ending a boost never raises CPU and never evicts or restarts the pod;
+                          when the target is not lower, the CPU is left to ordinary sizing. A pod
+                          still not Ready 2h after creation has its boost ended then. The boosted
+                          request never exceeds the container's cpu upperbound.
                         properties:
                           duration_seconds:
                             description: |-
