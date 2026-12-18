@@ -27,7 +27,7 @@ updated_at: 2026-12-18T15:00:58Z
 - It matches pod UPDATEs (patches arrive as updates) on the main resource only, so `pods/resize` and `pods/status` are not affected, and only requests from the operator's service account, matched by username.
 - It refuses a patch that changes the pod spec, labels, finalizers, owner references, or any annotation except the marker.
 - It also refuses adding the marker to a pod without one, so the operator's patch right cannot mark an unmarked pod. It can still rewrite the value of an existing marker; the undo only shrinks or removes it.
-- `failurePolicy: Fail` and `validationActions: [Deny]`. Each validation answers `Forbidden`, which the operator handles as it does a missing grant: it leaves the marker and retries nothing. An `Invalid` answer would make it retry the patch indefinitely, for example when another admission webhook changes the pod in the same update.
+- `failurePolicy: Fail` and `validationActions: [Deny]`. Each validation answers `Forbidden`, which the operator handles as it does a missing grant: it leaves the marker and goes on with the pass. An `Invalid` answer would fail the pass and requeue it with backoff, for example when another admission webhook changes the pod in the same update.
 - No capability check: `helm template` without cluster API versions does not list ValidatingAdmissionPolicy, and a check would fail GitOps renders. On a cluster without the API (before Kubernetes 1.30) the install fails on the unknown kind; the boost needs 1.33 anyway.
 
 ## Options considered
