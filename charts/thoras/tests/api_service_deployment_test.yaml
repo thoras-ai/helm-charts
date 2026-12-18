@@ -165,12 +165,37 @@ tests:
       - equal:
           path: spec.template.spec.containers[0].env[?(@.name == 'SERVICE_POD_ELIGIBILITY_MIN_RUNNING_TIME')].value
           value: "5m"
-  - it: Should leave pod eligibility from-ready variables unset by default
+  - it: Should leave from-ready unset and set the default warm-up cap by default
     asserts:
       - notExists:
           path: spec.template.spec.containers[0].env[?(@.name == 'SERVICE_POD_ELIGIBILITY_FROM_READY')]
-      - notExists:
-          path: spec.template.spec.containers[0].env[?(@.name == 'SERVICE_POD_ELIGIBILITY_MAX_WARMUP')]
+      - equal:
+          path: spec.template.spec.containers[0].env[?(@.name == 'SERVICE_POD_ELIGIBILITY_MAX_WARMUP')].value
+          value: "2h"
+  - it: Should render a numeric 0 podEligibilityMaxWarmup as "0" without podEligibilityFromReady
+    set:
+      thorasForecast:
+        podEligibilityMaxWarmup: 0
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].env[?(@.name == 'SERVICE_POD_ELIGIBILITY_MAX_WARMUP')].value
+          value: "0"
+  - it: Should default podEligibilityMaxWarmup without podEligibilityFromReady when stored values predate it
+    set:
+      thorasForecast:
+        podEligibilityMaxWarmup: null
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].env[?(@.name == 'SERVICE_POD_ELIGIBILITY_MAX_WARMUP')].value
+          value: "2h"
+  - it: Should set podEligibilityMaxWarmup without podEligibilityFromReady
+    set:
+      thorasForecast:
+        podEligibilityMaxWarmup: "90m"
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].env[?(@.name == 'SERVICE_POD_ELIGIBILITY_MAX_WARMUP')].value
+          value: "90m"
   - it: Should count pod eligibility from Ready with the default warm-up cap when podEligibilityFromReady is true
     set:
       thorasForecast:

@@ -1210,9 +1210,12 @@ thorasForecast:
   # so long warm-ups (model or dataset loads) stay out of training. Requires
   # thorasVersion 4.136.0 or newer; earlier images ignore it.
   podEligibilityFromReady: false
-  # With podEligibilityFromReady, a pod that has run this long counts even if
-  # it never became Ready. "0" disables the cap, and a pod that is never Ready
-  # then never counts. Requires thorasVersion 4.136.0 or newer.
+  # A pod that has run this long counts in adjusted averages even if it never
+  # became Ready (with podEligibilityFromReady) or still runs with its CPU
+  # startup boost (with or without podEligibilityFromReady). "0" disables the
+  # cap, and such a pod then never counts. Requires thorasVersion 4.136.0 or
+  # newer; images older than the startup boost release read it only with
+  # podEligibilityFromReady.
   podEligibilityMaxWarmup: "2h"
   enableDecoupledTraining: true
   trainingJitterMinutes: 0
