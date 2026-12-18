@@ -1428,18 +1428,19 @@ spec:
                             startup_boost:
                               description: |-
                                 StartupBoost overrides the AST-level startup_boost for this container.
-                                Thoras validates it but does not act on it. It is here rather than
-                                on VerticalContainerSpec so DaemonSetAutoscalers, which share that type,
-                                don't get it.
+                                It is here rather than on VerticalContainerSpec so DaemonSetAutoscalers,
+                                which share that type, don't get it.
                               properties:
                                 cpu:
                                   description: |-
                                     CPUStartupBoost raises a container's CPU request at pod creation, along with
                                     the limit derived from it, until the pod has been Ready for DurationSeconds.
-                                    Thoras then resizes the pod in place to its current recommendation, never
-                                    raising CPU in the initial and recreate update modes. The boosted request
-                                    never exceeds the container's cpu upperbound. Thoras validates it but does
-                                    not act on it.
+                                    Thoras then lowers the CPU in place, in every update mode, to the current
+                                    recommendation within the container's bounds, or to the workload template's
+                                    request when there is no recommendation yet. Ending a boost never raises CPU
+                                    and never evicts or restarts the pod. A pod still not Ready 2h after creation
+                                    has its boost ended then. The boosted request never exceeds the container's
+                                    cpu upperbound.
                                   properties:
                                     duration_seconds:
                                       description: |-
@@ -1837,17 +1838,18 @@ spec:
                         description: |-
                           StartupBoost raises CPU while each pod starts, for every sized container
                           that has no startup_boost of its own. It applies only in autonomous mode
-                          and only when the operator's CPU startup boost flag is on. Thoras
-                          validates it but does not act on it.
+                          and only when the operator's CPU startup boost flag is on.
                         properties:
                           cpu:
                             description: |-
                               CPUStartupBoost raises a container's CPU request at pod creation, along with
                               the limit derived from it, until the pod has been Ready for DurationSeconds.
-                              Thoras then resizes the pod in place to its current recommendation, never
-                              raising CPU in the initial and recreate update modes. The boosted request
-                              never exceeds the container's cpu upperbound. Thoras validates it but does
-                              not act on it.
+                              Thoras then lowers the CPU in place, in every update mode, to the current
+                              recommendation within the container's bounds, or to the workload template's
+                              request when there is no recommendation yet. Ending a boost never raises CPU
+                              and never evicts or restarts the pod. A pod still not Ready 2h after creation
+                              has its boost ended then. The boosted request never exceeds the container's
+                              cpu upperbound.
                             properties:
                               duration_seconds:
                                 description: |-
