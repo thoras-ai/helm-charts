@@ -1,3 +1,6 @@
+{{- if eq (toString (.Values.fips).enabled) "true" }}
+{{- fail "fips.enabled is not supported: the GPU database runs the TimescaleDB image, which has no FIPS build, and the collector has no FIPS mode" }}
+{{- end }}
 {{- include "thoras-gpu.databaseServiceAccount" (dict "root" . "c" (include "thoras-gpu-collector.gpuLibConfig" . | fromYaml)) }}
 {{- include "thoras-gpu.databasePvc" (dict "root" . "c" (include "thoras-gpu-collector.gpuLibConfig" . | fromYaml)) }}
 {{- include "thoras-gpu.databaseDeployment" (dict "root" . "c" (include "thoras-gpu-collector.gpuLibConfig" . | fromYaml)) }}

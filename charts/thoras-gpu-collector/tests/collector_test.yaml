@@ -305,3 +305,11 @@ tests:
     asserts:
       - failedTemplate:
           errorMessage: imageCredentials.password and imageCredentials.secretRef are both set; set only one
+
+  - it: fails with fips.enabled, since the GPU database image has no FIPS build
+    template: templates/database.yaml
+    set:
+      fips.enabled: true
+    asserts:
+      - failedTemplate:
+          errorMessage: "fips.enabled is not supported: the GPU database runs the TimescaleDB image, which has no FIPS build, and the collector has no FIPS mode"
