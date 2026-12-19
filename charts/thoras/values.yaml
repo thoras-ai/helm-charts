@@ -1,5 +1,5 @@
 ---
-thorasVersion: "4.141.0"
+thorasVersion: "4.142.0"
 cluster:
   name: ""
 
