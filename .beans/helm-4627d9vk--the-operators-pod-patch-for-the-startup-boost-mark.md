@@ -15,7 +15,7 @@ refs:
     - code:charts/thoras/templates/operator/rbac.yaml
     - code:charts/thoras/tests/cpu_startup_boost_pod_patch_test.yaml
 created_at: 2026-12-18T15:00:58Z
-updated_at: 2026-12-19T01:41:02Z
+updated_at: 2026-12-19T01:54:15Z
 ---
 
 ## Context
@@ -35,7 +35,8 @@ updated_at: 2026-12-19T01:41:02Z
 - Two copies of the policy and binding fence the patch. Decided 2026-12-18, replacing hooks alone.
   - `thoras-operator-startup-boost-marker` is an ordinary release resource, updated in place on upgrade and never deleted while the grant stands.
   - `thoras-operator-startup-boost-marker-hook` is a `pre-install,pre-upgrade` hook (weights -10 and -9) with `before-hook-creation`, so a first install or an upgrade that turns the flag on is fenced before the role that grants the patch is applied. A failed hook stops the upgrade before the grant.
-  - The hook copy matches the account in `thorasOperator.serviceAccount.name` and every service account the `thoras-operator` ClusterRoleBinding and the `thoras-operator` RoleBindings in any namespace name now, read with `lookup`, so a namespace dropped from `rbac.namespaces` in the same upgrade is covered too. Renaming the account then keeps the old one fenced until the bindings move the grant. With no lookup result, as in `helm template` or a first install, it matches the configured account only.
+  - The release copy records the account it matches in a `thoras.ai/operator-username` annotation. The hook copy matches the account in `thorasOperator.serviceAccount.name`, the account the release copy recorded, and the service accounts on the `thoras-operator` ClusterRoleBinding, read with `lookup`. Renaming the account then keeps the old one fenced until the bindings move the grant, including in a namespace dropped from `rbac.namespaces` in the same upgrade. With no lookup result, as in `helm template` or a first install, it matches the configured account only.
+  - The previous account is read only from those cluster-scoped objects, not from RoleBindings named `thoras-operator`: a namespace admin can create one naming any service account, which would put that account under the fence cluster-wide.
 - The release copy's match condition and the operator's role bindings both read `thorasOperator.serviceAccount.name`, and a unit test renders both with a renamed account.
 - `failurePolicy: Fail` and `validationActions: [Deny]`. Each validation answers `Forbidden`, which the operator handles as it does a missing grant: it leaves the marker and goes on with the pass. An `Invalid` answer would fail the pass and requeue it with backoff, for example when another admission webhook changes the pod in the same update.
 - With the flag on, the render fails with a message naming Kubernetes 1.30 unless `.Capabilities.APIVersions` lists `admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy` or `.Capabilities.KubeVersion` is 1.30 or newer. `helm template` without cluster API versions lists no kinds, so the version check keeps offline and GitOps renders working with Helm 3.15 or newer, whose default version is 1.30 or later, except Helm 4.0.0, which defaults to 1.20 (older Helm and 4.0.0 need `--kube-version`); a live cluster before 1.30 lists no such kind and reports its own version. Decided 2026-12-18.
@@ -53,8 +54,9 @@ updated_at: 2026-12-19T01:41:02Z
 - Turning the flag off removes the grant; the operator then leaves markers in place, which the platform treats as inert.
 - Helm removes the release copy with the flag or the chart, but does not delete hooks, so the hook copy stays after the flag is turned off or the chart is uninstalled. It matches only operator accounts, which then have no pod patch grant, so it refuses nothing they can do. Removing it is a manual `kubectl delete`. Accepted over a fence that can lag the grant.
 - `before-hook-creation` deletes and recreates the hook copy on every upgrade; the release copy fences the account meanwhile.
+- The API server enforces a new policy once its policy sync picks it up, and Helm does not wait for that after creating the hook copy. On a first install or enabling upgrade the grant can therefore be active before the fence, for up to that sync interval. The operator patches pods only to remove the marker, so the gap matters only to someone holding the operator's token at that moment. Accepted over a wait Job in the hooks.
 - Checked on a Kubernetes 1.33 minikube with Helm 4.3.3: on install the hook copy was created before the role's grant and the release copy after it; an upgrade that turned the flag on and failed in the main resources left the hook copy without the grant; a rename to another account fenced both accounts in the hook copy and the new one in the release copy; turning the flag off removed the grant and the release copy and left the hook copy.
-- Both copies have fixed cluster-scoped names. A second Thoras release in another namespace with the flag on replaces the hook copy, matching its own operator account and the accounts the first release's bindings name, then fails on the release copy's Helm ownership check; the first release's copy still fences its operator. One Thoras release per cluster is assumed.
+- Both copies have fixed cluster-scoped names. A second Thoras release in another namespace with the flag on replaces the hook copy, matching its own operator account and the accounts the first release's policy copy and ClusterRoleBinding name, then fails on the release copy's Helm ownership check; the first release's copy still fences its operator. One Thoras release per cluster is assumed.
 - `helm template` renders both copies as ordinary manifests, with the hook copy matching the configured account only. Argo CD runs the hook copy as a `PreSync` hook, ordered by hook weight, before the sync that applies the role. A pipeline that renders with `--no-hooks` keeps only the release copy, which a single `kubectl apply` applies with no order against the grant.
 
 ## Provenance

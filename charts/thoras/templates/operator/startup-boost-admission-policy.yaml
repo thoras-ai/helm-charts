@@ -14,24 +14,27 @@
 # Two copies fence it. The release's own policy and binding are updated in
 # place, so an upgrade never removes them. A copy as pre-install and
 # pre-upgrade hooks is in place before the Role grants the patch on a first
-# install or enablement, and it also matches the account the operator's
-# bindings name now, so renaming the account leaves neither unfenced. Helm
-# leaves the hook copy behind on uninstall and when the flag is turned off; it
-# then fences an operator that has no patch grant.
+# install or enablement, and it also matches the account the operator was
+# granted under before the upgrade, so renaming the account leaves neither
+# unfenced. Helm leaves the hook copy behind on uninstall and when the flag is
+# turned off; it then fences an operator that has no patch grant.
 {{- $current := printf "system:serviceaccount:%s:%s" .Release.Namespace .Values.thorasOperator.serviceAccount.name }}
-{{- /* The accounts the operator's bindings name now; lookup finds none offline or on a first install. */}}
+{{- /*
+The accounts the operator was granted under before this upgrade, read only
+from cluster-scoped objects this release writes: the account the release's
+policy copy recorded, and the subjects of the operator's ClusterRoleBinding.
+Namespaced RoleBindings are not read: a namespace admin can create one with
+the same name. lookup finds none offline or on a first install.
+*/}}
 {{- $bound := list $current }}
-{{- $bindings := list (lookup "rbac.authorization.k8s.io/v1" "ClusterRoleBinding" "" "thoras-operator") }}
-{{- range (dig "items" list (lookup "rbac.authorization.k8s.io/v1" "RoleBinding" "" "")) }}
-{{- if eq (dig "metadata" "name" "" .) "thoras-operator" }}
-{{- $bindings = append $bindings . }}
+{{- with (lookup "admissionregistration.k8s.io/v1" "ValidatingAdmissionPolicy" "" "thoras-operator-startup-boost-marker") }}
+{{- with (dig "metadata" "annotations" "thoras.ai/operator-username" "" .) }}
+{{- $bound = append $bound . }}
 {{- end }}
 {{- end }}
-{{- range $bindings }}
-{{- range (dig "subjects" list .) }}
+{{- range (dig "subjects" list (lookup "rbac.authorization.k8s.io/v1" "ClusterRoleBinding" "" "thoras-operator")) }}
 {{- if eq (dig "kind" "" .) "ServiceAccount" }}
 {{- $bound = append $bound (printf "system:serviceaccount:%s:%s" (dig "namespace" "" .) (dig "name" "" .)) }}
-{{- end }}
 {{- end }}
 {{- end }}
 {{- include "thoras.startupBoostMarkerPolicy" (dict "root" . "name" "thoras-operator-startup-boost-marker" "usernames" (list $current)) }}
@@ -43,12 +46,14 @@ apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicy
 metadata:
   name: {{ .name }}
-  {{- if .hook }}
   annotations:
+  {{- if .hook }}
     helm.sh/hook: pre-install,pre-upgrade
     helm.sh/hook-weight: "-10"
     helm.sh/hook-delete-policy: before-hook-creation
     argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+  {{- else }}
+    thoras.ai/operator-username: {{ first .usernames | quote }}
   {{- end }}
   labels:
     {{- include "thoras.resourceLabels" (dict "root" .root "component" .root.Values.thorasOperator.labels) | nindent 4 }}

@@ -113,8 +113,10 @@ tests:
     set:
       featureFlags.enableCpuStartupBoost: true
     asserts:
-      - notExists:
+      - equal:
           path: metadata.annotations
+          value:
+            thoras.ai/operator-username: system:serviceaccount:thoras:thoras-operator
         documentIndex: 0
       - notExists:
           path: metadata.annotations
@@ -188,18 +190,11 @@ tests:
         "rbac.authorization.k8s.io/v1/ClusterRoleBinding":
           gvr: {group: rbac.authorization.k8s.io, version: v1, resource: clusterrolebindings}
           namespaced: false
-        "rbac.authorization.k8s.io/v1/RoleBinding":
-          gvr: {group: rbac.authorization.k8s.io, version: v1, resource: rolebindings}
-          namespaced: true
       objects:
         - kind: ClusterRoleBinding
           apiVersion: rbac.authorization.k8s.io/v1
           metadata: {name: thoras-operator}
           subjects: [{kind: ServiceAccount, name: thoras-operator, namespace: thoras}]
-        - kind: RoleBinding
-          apiVersion: rbac.authorization.k8s.io/v1
-          metadata: {name: other, namespace: app-z}
-          subjects: [{kind: ServiceAccount, name: unrelated, namespace: thoras}]
     asserts:
       - equal:
           path: spec.matchConditions[0].expression
@@ -210,7 +205,7 @@ tests:
           value: request.userInfo.username in ["system:serviceaccount:thoras:custom-operator"]
         documentIndex: 0
 
-  - it: Matches the account still bound in a namespace rbac.namespaces no longer lists in the hook copy
+  - it: Matches the account the release's policy copy recorded in the hook copy, whatever rbac.namespaces lists now
     template: operator/startup-boost-admission-policy.yaml
     set:
       featureFlags.enableCpuStartupBoost: true
@@ -218,18 +213,18 @@ tests:
       rbac.namespaces: [app-b]
     kubernetesProvider:
       scheme:
-        "rbac.authorization.k8s.io/v1/RoleBinding":
-          gvr: {group: rbac.authorization.k8s.io, version: v1, resource: rolebindings}
-          namespaced: true
+        "admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy":
+          gvr: {group: admissionregistration.k8s.io, version: v1, resource: validatingadmissionpolicies}
+          namespaced: false
+        "rbac.authorization.k8s.io/v1/ClusterRoleBinding":
+          gvr: {group: rbac.authorization.k8s.io, version: v1, resource: clusterrolebindings}
+          namespaced: false
       objects:
-        - kind: RoleBinding
-          apiVersion: rbac.authorization.k8s.io/v1
-          metadata: {name: thoras-operator, namespace: app-a}
-          subjects: [{kind: ServiceAccount, name: thoras-operator, namespace: thoras}]
-        - kind: RoleBinding
-          apiVersion: rbac.authorization.k8s.io/v1
-          metadata: {name: other, namespace: app-a}
-          subjects: [{kind: ServiceAccount, name: unrelated, namespace: thoras}]
+        - kind: ValidatingAdmissionPolicy
+          apiVersion: admissionregistration.k8s.io/v1
+          metadata:
+            name: thoras-operator-startup-boost-marker
+            annotations: {thoras.ai/operator-username: "system:serviceaccount:thoras:thoras-operator"}
     asserts:
       - equal:
           path: spec.matchConditions[0].expression
@@ -239,6 +234,26 @@ tests:
           path: spec.matchConditions[0].expression
           value: request.userInfo.username in ["system:serviceaccount:thoras:custom-operator"]
         documentIndex: 0
+
+  - it: Ignores RoleBindings named after the operator's, which a namespace admin can create
+    template: operator/startup-boost-admission-policy.yaml
+    set:
+      featureFlags.enableCpuStartupBoost: true
+    kubernetesProvider:
+      scheme:
+        "rbac.authorization.k8s.io/v1/RoleBinding":
+          gvr: {group: rbac.authorization.k8s.io, version: v1, resource: rolebindings}
+          namespaced: true
+      objects:
+        - kind: RoleBinding
+          apiVersion: rbac.authorization.k8s.io/v1
+          metadata: {name: thoras-operator, namespace: app-a}
+          subjects: [{kind: ServiceAccount, name: victim, namespace: other}]
+    asserts:
+      - equal:
+          path: spec.matchConditions[0].expression
+          value: request.userInfo.username in ["system:serviceaccount:thoras:thoras-operator"]
+        documentIndex: 2
 
   - it: Leaves users and groups on the operator's binding out of the hook copy
     template: operator/startup-boost-admission-policy.yaml
@@ -249,9 +264,6 @@ tests:
         "rbac.authorization.k8s.io/v1/ClusterRoleBinding":
           gvr: {group: rbac.authorization.k8s.io, version: v1, resource: clusterrolebindings}
           namespaced: false
-        "rbac.authorization.k8s.io/v1/RoleBinding":
-          gvr: {group: rbac.authorization.k8s.io, version: v1, resource: rolebindings}
-          namespaced: true
       objects:
         - kind: ClusterRoleBinding
           apiVersion: rbac.authorization.k8s.io/v1
@@ -260,10 +272,6 @@ tests:
             - {kind: User, name: someone}
             - {kind: Group, name: some-group}
             - {kind: ServiceAccount, name: thoras-operator, namespace: thoras}
-        - kind: RoleBinding
-          apiVersion: rbac.authorization.k8s.io/v1
-          metadata: {name: other, namespace: app-z}
-          subjects: [{kind: ServiceAccount, name: unrelated, namespace: thoras}]
     asserts:
       - equal:
           path: spec.matchConditions[0].expression
