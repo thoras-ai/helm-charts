@@ -2,6 +2,19 @@ apiVersion: v1
 entries:
   thoras:
   - apiVersion: v2
+    created: "2026-12-19T09:47:39.221675125Z"
+    dependencies:
+    - name: thoras-gpu
+      repository: ""
+      version: 0.1.0
+    description: Helm chart to install the Thoras platform
+    digest: 5751220da7b8f05b9e5f19c6a571293b9c1dafd895be06d307f9e66f7f57b56f
+    name: thoras
+    type: application
+    urls:
+    - https://github.com/thoras-ai/helm-charts/releases/download/thoras-5.24.0/thoras-5.24.0.tgz
+    version: 5.24.0
+  - apiVersion: v2
     created: "2026-12-19T06:08:32.527751657Z"
     dependencies:
     - name: thoras-gpu
@@ -2954,6 +2967,15 @@ entries:
     version: 2.0.0
   thoras-console:
   - apiVersion: v2
+    created: "2026-12-19T09:47:39.598657313Z"
+    description: Helm chart to install the Thoras console
+    digest: 498cd7216d65a21c24a80c042afd298685f3509b34c5406b0cd2763a2ecd87b0
+    name: thoras-console
+    type: application
+    urls:
+    - https://github.com/thoras-ai/helm-charts/releases/download/thoras-console-1.2.11/thoras-console-1.2.11.tgz
+    version: 1.2.11
+  - apiVersion: v2
     created: "2026-12-19T06:08:32.703347263Z"
     description: Helm chart to install the Thoras console
     digest: 877c51611e4c81e7310aafb3ff56f334db74e8c8aa61dddbaa14385760e7a38e
@@ -3070,4 +3092,19 @@ entries:
     urls:
     - https://github.com/thoras-ai/helm-charts/releases/download/thoras-console-1.0.0/thoras-console-1.0.0.tgz
     version: 1.0.0
-generated: "2026-12-19T06:08:32.704182006Z"
+  thoras-gpu-collector:
+  - apiVersion: v2
+    created: "2026-12-19T09:47:39.936069087Z"
+    dependencies:
+    - name: thoras-gpu
+      repository: ""
+      version: 0.1.0
+    description: Thoras GPU data collection on its own, next to or without a thoras
+      release
+    digest: 64b015678b6f2c0ee8860a4f793239c59dcafb569b0a16c41785d3e822604eb1
+    name: thoras-gpu-collector
+    type: application
+    urls:
+    - https://github.com/thoras-ai/helm-charts/releases/download/thoras-gpu-collector-0.1.0/thoras-gpu-collector-0.1.0.tgz
+    version: 0.1.0
+generated: "2026-12-19T09:47:39.936878532Z"
