@@ -11,21 +11,47 @@
 # the operator never writes pod status. A refusal is Forbidden, which the
 # operator handles like a missing grant: it leaves the marker.
 #
-# The policy and binding are pre-install and pre-upgrade hooks, so they exist
-# before the Role grants the patch, and a failed hook stops the upgrade before
-# the grant. Helm leaves hooks behind on uninstall and when the flag is turned
-# off; the policy then fences an operator that has no patch grant.
+# Two copies fence it. The release's own policy and binding are updated in
+# place, so an upgrade never removes them. A copy as pre-install and
+# pre-upgrade hooks is in place before the Role grants the patch on a first
+# install or enablement, and it also matches the account the operator's
+# bindings name now, so renaming the account leaves neither unfenced. Helm
+# leaves the hook copy behind on uninstall and when the flag is turned off; it
+# then fences an operator that has no patch grant.
+{{- $current := printf "system:serviceaccount:%s:%s" .Release.Namespace .Values.thorasOperator.serviceAccount.name }}
+{{- /* The accounts the operator's bindings name now; lookup finds none offline or on a first install. */}}
+{{- $bound := list $current }}
+{{- $bindings := list (lookup "rbac.authorization.k8s.io/v1" "ClusterRoleBinding" "" "thoras-operator") }}
+{{- range (dig "items" list (lookup "rbac.authorization.k8s.io/v1" "RoleBinding" "" "")) }}
+{{- if eq (dig "metadata" "name" "" .) "thoras-operator" }}
+{{- $bindings = append $bindings . }}
+{{- end }}
+{{- end }}
+{{- range $bindings }}
+{{- range (dig "subjects" list .) }}
+{{- if eq (dig "kind" "" .) "ServiceAccount" }}
+{{- $bound = append $bound (printf "system:serviceaccount:%s:%s" (dig "namespace" "" .) (dig "name" "" .)) }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- include "thoras.startupBoostMarkerPolicy" (dict "root" . "name" "thoras-operator-startup-boost-marker" "usernames" (list $current)) }}
+---
+{{ include "thoras.startupBoostMarkerPolicy" (dict "root" . "name" "thoras-operator-startup-boost-marker-hook" "usernames" ($bound | uniq) "hook" true) }}
+{{- end }}
+{{- define "thoras.startupBoostMarkerPolicy" }}
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicy
 metadata:
-  name: thoras-operator-startup-boost-marker
+  name: {{ .name }}
+  {{- if .hook }}
   annotations:
     helm.sh/hook: pre-install,pre-upgrade
     helm.sh/hook-weight: "-10"
     helm.sh/hook-delete-policy: before-hook-creation
     argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+  {{- end }}
   labels:
-    {{- include "thoras.resourceLabels" (dict "root" . "component" .Values.thorasOperator.labels) | nindent 4 }}
+    {{- include "thoras.resourceLabels" (dict "root" .root "component" .root.Values.thorasOperator.labels) | nindent 4 }}
 spec:
   failurePolicy: Fail
   matchConstraints:
@@ -41,7 +67,7 @@ spec:
       - pods/status
   matchConditions:
   - name: operator-service-account
-    expression: request.userInfo.username == {{ printf "system:serviceaccount:%s:%s" .Release.Namespace .Values.thorasOperator.serviceAccount.name | quote }}
+    expression: {{ printf "request.userInfo.username in %s" (.usernames | toJson) | quote }}
   variables:
   - name: marker
     expression: "'thoras.ai/startup-boost'"
@@ -71,16 +97,18 @@ spec:
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicyBinding
 metadata:
-  name: thoras-operator-startup-boost-marker
+  name: {{ .name }}
+  {{- if .hook }}
   annotations:
     helm.sh/hook: pre-install,pre-upgrade
     helm.sh/hook-weight: "-9"
     helm.sh/hook-delete-policy: before-hook-creation
     argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+  {{- end }}
   labels:
-    {{- include "thoras.resourceLabels" (dict "root" . "component" .Values.thorasOperator.labels) | nindent 4 }}
+    {{- include "thoras.resourceLabels" (dict "root" .root "component" .root.Values.thorasOperator.labels) | nindent 4 }}
 spec:
-  policyName: thoras-operator-startup-boost-marker
+  policyName: {{ .name }}
   validationActions:
   - Deny
 {{- end }}

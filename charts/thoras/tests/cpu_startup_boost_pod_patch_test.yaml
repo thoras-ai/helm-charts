@@ -76,9 +76,13 @@ tests:
       featureFlags.enableCpuStartupBoost: true
     asserts:
       - hasDocuments:
-          count: 2
+          count: 4
       - isKind:
           of: ValidatingAdmissionPolicy
+        documentIndex: 0
+      - equal:
+          path: metadata.name
+          value: thoras-operator-startup-boost-marker
         documentIndex: 0
       - equal:
           path: spec.failurePolicy
@@ -90,7 +94,7 @@ tests:
         documentIndex: 0
       - equal:
           path: spec.matchConditions[0].expression
-          value: request.userInfo.username == "system:serviceaccount:thoras:thoras-operator"
+          value: request.userInfo.username in ["system:serviceaccount:thoras:thoras-operator"]
         documentIndex: 0
       - isKind:
           of: ValidatingAdmissionPolicyBinding
@@ -103,6 +107,168 @@ tests:
           path: spec.validationActions
           value: [Deny]
         documentIndex: 1
+
+  - it: Keeps the release's own policy and binding out of hooks, so upgrades update them in place
+    template: operator/startup-boost-admission-policy.yaml
+    set:
+      featureFlags.enableCpuStartupBoost: true
+    asserts:
+      - notExists:
+          path: metadata.annotations
+        documentIndex: 0
+      - notExists:
+          path: metadata.annotations
+        documentIndex: 1
+
+  - it: Applies a hook copy of the policy, then its binding, before the Role
+    template: operator/startup-boost-admission-policy.yaml
+    set:
+      featureFlags.enableCpuStartupBoost: true
+    asserts:
+      - isKind:
+          of: ValidatingAdmissionPolicy
+        documentIndex: 2
+      - equal:
+          path: metadata.name
+          value: thoras-operator-startup-boost-marker-hook
+        documentIndex: 2
+      - equal:
+          path: metadata.annotations
+          value:
+            helm.sh/hook: pre-install,pre-upgrade
+            helm.sh/hook-weight: "-10"
+            helm.sh/hook-delete-policy: before-hook-creation
+            argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+        documentIndex: 2
+      - isKind:
+          of: ValidatingAdmissionPolicyBinding
+        documentIndex: 3
+      - equal:
+          path: spec.policyName
+          value: thoras-operator-startup-boost-marker-hook
+        documentIndex: 3
+      - equal:
+          path: metadata.annotations
+          value:
+            helm.sh/hook: pre-install,pre-upgrade
+            helm.sh/hook-weight: "-9"
+            helm.sh/hook-delete-policy: before-hook-creation
+            argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+        documentIndex: 3
+
+  - it: Gives both copies the same validations
+    template: operator/startup-boost-admission-policy.yaml
+    set:
+      featureFlags.enableCpuStartupBoost: true
+    asserts:
+      - matchSnapshot:
+          path: spec.validations
+        documentIndex: 0
+      - matchSnapshot:
+          path: spec.validations
+        documentIndex: 2
+
+  - it: Matches only the configured account in the hook copy when no binding exists, as offline or on a first install
+    template: operator/startup-boost-admission-policy.yaml
+    set:
+      featureFlags.enableCpuStartupBoost: true
+    asserts:
+      - equal:
+          path: spec.matchConditions[0].expression
+          value: request.userInfo.username in ["system:serviceaccount:thoras:thoras-operator"]
+        documentIndex: 2
+
+  - it: Matches the renamed account and the one still bound in the hook copy
+    template: operator/startup-boost-admission-policy.yaml
+    set:
+      featureFlags.enableCpuStartupBoost: true
+      thorasOperator.serviceAccount.name: custom-operator
+    kubernetesProvider:
+      scheme:
+        "rbac.authorization.k8s.io/v1/ClusterRoleBinding":
+          gvr: {group: rbac.authorization.k8s.io, version: v1, resource: clusterrolebindings}
+          namespaced: false
+        "rbac.authorization.k8s.io/v1/RoleBinding":
+          gvr: {group: rbac.authorization.k8s.io, version: v1, resource: rolebindings}
+          namespaced: true
+      objects:
+        - kind: ClusterRoleBinding
+          apiVersion: rbac.authorization.k8s.io/v1
+          metadata: {name: thoras-operator}
+          subjects: [{kind: ServiceAccount, name: thoras-operator, namespace: thoras}]
+        - kind: RoleBinding
+          apiVersion: rbac.authorization.k8s.io/v1
+          metadata: {name: other, namespace: app-z}
+          subjects: [{kind: ServiceAccount, name: unrelated, namespace: thoras}]
+    asserts:
+      - equal:
+          path: spec.matchConditions[0].expression
+          value: request.userInfo.username in ["system:serviceaccount:thoras:custom-operator","system:serviceaccount:thoras:thoras-operator"]
+        documentIndex: 2
+      - equal:
+          path: spec.matchConditions[0].expression
+          value: request.userInfo.username in ["system:serviceaccount:thoras:custom-operator"]
+        documentIndex: 0
+
+  - it: Matches the account still bound in a namespace rbac.namespaces no longer lists in the hook copy
+    template: operator/startup-boost-admission-policy.yaml
+    set:
+      featureFlags.enableCpuStartupBoost: true
+      thorasOperator.serviceAccount.name: custom-operator
+      rbac.namespaces: [app-b]
+    kubernetesProvider:
+      scheme:
+        "rbac.authorization.k8s.io/v1/RoleBinding":
+          gvr: {group: rbac.authorization.k8s.io, version: v1, resource: rolebindings}
+          namespaced: true
+      objects:
+        - kind: RoleBinding
+          apiVersion: rbac.authorization.k8s.io/v1
+          metadata: {name: thoras-operator, namespace: app-a}
+          subjects: [{kind: ServiceAccount, name: thoras-operator, namespace: thoras}]
+        - kind: RoleBinding
+          apiVersion: rbac.authorization.k8s.io/v1
+          metadata: {name: other, namespace: app-a}
+          subjects: [{kind: ServiceAccount, name: unrelated, namespace: thoras}]
+    asserts:
+      - equal:
+          path: spec.matchConditions[0].expression
+          value: request.userInfo.username in ["system:serviceaccount:thoras:custom-operator","system:serviceaccount:thoras:thoras-operator"]
+        documentIndex: 2
+      - equal:
+          path: spec.matchConditions[0].expression
+          value: request.userInfo.username in ["system:serviceaccount:thoras:custom-operator"]
+        documentIndex: 0
+
+  - it: Leaves users and groups on the operator's binding out of the hook copy
+    template: operator/startup-boost-admission-policy.yaml
+    set:
+      featureFlags.enableCpuStartupBoost: true
+    kubernetesProvider:
+      scheme:
+        "rbac.authorization.k8s.io/v1/ClusterRoleBinding":
+          gvr: {group: rbac.authorization.k8s.io, version: v1, resource: clusterrolebindings}
+          namespaced: false
+        "rbac.authorization.k8s.io/v1/RoleBinding":
+          gvr: {group: rbac.authorization.k8s.io, version: v1, resource: rolebindings}
+          namespaced: true
+      objects:
+        - kind: ClusterRoleBinding
+          apiVersion: rbac.authorization.k8s.io/v1
+          metadata: {name: thoras-operator}
+          subjects:
+            - {kind: User, name: someone}
+            - {kind: Group, name: some-group}
+            - {kind: ServiceAccount, name: thoras-operator, namespace: thoras}
+        - kind: RoleBinding
+          apiVersion: rbac.authorization.k8s.io/v1
+          metadata: {name: other, namespace: app-z}
+          subjects: [{kind: ServiceAccount, name: unrelated, namespace: thoras}]
+    asserts:
+      - equal:
+          path: spec.matchConditions[0].expression
+          value: request.userInfo.username in ["system:serviceaccount:thoras:thoras-operator"]
+        documentIndex: 2
 
   - it: Refuses enableCpuStartupBoost on a cluster without ValidatingAdmissionPolicy
     template: operator/startup-boost-admission-policy.yaml
@@ -126,7 +292,7 @@ tests:
         - admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy
     asserts:
       - hasDocuments:
-          count: 2
+          count: 4
 
   - it: Renders on Kubernetes 1.29 with the flag off
     template: operator/startup-boost-admission-policy.yaml
@@ -152,7 +318,7 @@ tests:
         documentSelector: {path: '$[?(@.kind == "ClusterRoleBinding")].metadata.name', value: thoras-operator}
       - equal:
           path: spec.matchConditions[0].expression
-          value: request.userInfo.username == "system:serviceaccount:thoras:custom-operator"
+          value: request.userInfo.username in ["system:serviceaccount:thoras:custom-operator"]
         template: operator/startup-boost-admission-policy.yaml
         documentIndex: 0
 
@@ -172,31 +338,9 @@ tests:
         documentSelector: {path: '$[?(@.kind == "RoleBinding")].metadata.namespace', value: app-a}
       - equal:
           path: spec.matchConditions[0].expression
-          value: request.userInfo.username == "system:serviceaccount:thoras:custom-operator"
+          value: request.userInfo.username in ["system:serviceaccount:thoras:custom-operator"]
         template: operator/startup-boost-admission-policy.yaml
         documentIndex: 0
-
-  - it: Applies the policy, then its binding, as hooks before the Role
-    template: operator/startup-boost-admission-policy.yaml
-    set:
-      featureFlags.enableCpuStartupBoost: true
-    asserts:
-      - equal:
-          path: metadata.annotations
-          value:
-            helm.sh/hook: pre-install,pre-upgrade
-            helm.sh/hook-weight: "-10"
-            helm.sh/hook-delete-policy: before-hook-creation
-            argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
-        documentIndex: 0
-      - equal:
-          path: metadata.annotations
-          value:
-            helm.sh/hook: pre-install,pre-upgrade
-            helm.sh/hook-weight: "-9"
-            helm.sh/hook-delete-policy: before-hook-creation
-            argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
-        documentIndex: 1
 
   - it: Keeps the operator's pod patch grant out of hooks
     template: operator/rbac.yaml
