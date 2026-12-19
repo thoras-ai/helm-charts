@@ -1,0 +1,15 @@
+apiVersion: v2
+name: thoras-gpu-collector
+description: Thoras GPU data collection on its own, next to or without a thoras release
+type: application
+
+# This is the chart version, following Semantic Versioning (https://semver.org/).
+# Merging a change to it starts a chart release, so change it only in a release PR.
+version: 0.1.0
+
+# The GPU collector templates, shared with the thoras chart. charts/thoras-gpu
+# links to the copy in charts/thoras, so neither chart needs `helm dependency
+# build`.
+dependencies:
+  - name: thoras-gpu
+    version: 0.1.0

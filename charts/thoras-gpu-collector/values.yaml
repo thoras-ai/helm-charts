@@ -1,0 +1,220 @@
+# Installs only Thoras GPU data collection: a GPU worker that reads the
+# Kubernetes API and Prometheus, its own TimescaleDB, and the GPU diagnostics
+# export served by the worker. No operator, webhooks, CRDs or api-server, and
+# the only cluster-scoped objects are one read-only ClusterRole and its
+# binding, named after the namespace. It can run next to a thoras release on
+# the same cluster, or in the same namespace, without changing it.
+#
+# Keys match the thoras chart's, so a `gpu` block and image settings carry
+# over between the two charts.
+
+# Platform release whose worker image runs the GPU collector. The export needs
+# a release with the GPU worker's export (SERVICE_ENABLE_GPU_EXPORT); an older
+# image collects and answers /v1/export with 404.
+thorasVersion: "4.141.0"
+
+cluster:
+  # Cluster name passed to the GPU worker.
+  name: ""
+
+imageCredentials:
+  registry: "us-east4-docker.pkg.dev/thoras-registry/platform"
+  username: "_json_key_base64"
+  # Registry license key. The chart stores it in the
+  # `thoras-gpu-collector-registry` Secret. Set this or secretRef, not both.
+  password: ""
+  # Existing pull Secret in this namespace, such as `thoras-secret-registry`
+  # when installing into a thoras release's namespace.
+  secretRef: ""
+  # Also list secretRef on the pods, not only on their ServiceAccounts.
+  imagePullSecretInDeployment: false
+
+imagePullPolicy: "IfNotPresent"
+
+logLevel: info
+
+# Credentials for the GPU database and the export. Empty: the chart creates the
+# `thoras-gpu-collector` Secret once, keeps its values on upgrade and leaves it
+# behind on uninstall (helm.sh/resource-policy: keep). Set it to an existing
+# Secret in this namespace with the keys gpu-timescale-password,
+# gpu-timescale-dsn (postgres://postgres:<password>@thoras-gpu-collector-database:5432)
+# and, with gpu.export.authSecret, gpu-export-auth-secret. Set it under Argo CD
+# or `helm template`, which can't read the Secret back and would generate new
+# values on every render.
+existingSecret: ""
+
+# GPU data collection. Same keys and defaults as the thoras chart's `gpu`
+# block, apart from `enabled`, which this chart doesn't need, and `export`.
+# The GPU database's PVC, thoras-gpu-collector-database-data, is kept on
+# uninstall; to remove the data, run kubectl delete pvc
+# thoras-gpu-collector-database-data -n <namespace> after uninstalling.
+gpu:
+  prometheus:
+    # Prometheus HTTP API base URL holding DCGM exporter and Triton series,
+    # such as http://prometheus-server.monitoring.svc:9090. Empty skips those
+    # collectors; Kubernetes data is still collected. With
+    # networkPolicy.enabled, the GPU worker may reach this URL's port.
+    url: ""
+  # How often each GPU collector runs, as a Go duration. At 5m each GPU stores
+  # about 7 DCGM fields x 288 rows a day, and each Triton series 288 rows a
+  # day: 1,000 GPUs come to about 2 million rows a day.
+  collectionInterval: 5m
+  # How long GPU rows are kept before the GPU worker deletes them, as a Go
+  # duration. 1440h is 60 days.
+  retention: 1440h
+  # Total size, in MB, of the GPU tables above which the GPU worker pauses
+  # sampling and event and inventory writes. It keeps running, logs and
+  # records the pause, and resumes once retention or compression brings the
+  # tables back under. Must be above 0. The GPU database's PVC is sized from
+  # it unless gpu.database.persistence.size is set.
+  maxStorageMB: 2048
+  # The GPU database: a single-replica TimescaleDB on a PVC, with the image
+  # and tag in metricsCollector.timescale.
+  database:
+    persistence:
+      # PVC size, such as 5Gi, in whole Mi, Gi or Ti. Empty derives it from
+      # gpu.maxStorageMB plus 50%, rounded up to whole Gi (2048 gives 3Gi). The
+      # render fails on a size below gpu.maxStorageMB plus 25%. Kubernetes
+      # grows a PVC only when its StorageClass allows expansion and never
+      # shrinks one, so before lowering gpu.maxStorageMB on an install with a
+      # derived size, set this to the current size.
+      size: ""
+      # StorageClass for the PVC. Empty uses
+      # metricsCollector.persistence.storageClassName when that is set, else
+      # the cluster's default; without one the PVC and the GPU database stay
+      # Pending.
+      storageClassName: ""
+    # Resources for the GPU database container. The image tunes postgres's
+    # memory settings to the limit only when the volume is first initialized,
+    # so raising the limit later doesn't raise shared_buffers.
+    resources:
+      requests:
+        cpu: 100m
+        memory: 256Mi
+      limits:
+        memory: 512Mi
+  worker:
+    # Connection pool size for the GPU worker's collection on the GPU database.
+    postgresqlMaxConns: 4
+    # Keep at 1: each replica runs every GPU collector, so more replicas
+    # store duplicate rows unless the worker image coordinates them.
+    replicas: 1
+    # Resources for the GPU worker container. It lists every pod in the
+    # cluster at startup and on each relist, so memory peaks then. The 2Gi
+    # limit is sized for a cluster of about 30,000 pods; raise it on larger
+    # ones, or if the worker is OOMKilled at startup.
+    resources:
+      requests:
+        cpu: 100m
+        memory: 512Mi
+      limits:
+        memory: 2Gi
+    # Merged over the global nodeSelector; these keys win.
+    nodeSelector: {}
+    # Added to the global tolerations.
+    tolerations: []
+    # Extra NetworkPolicy egress rules for the GPU worker, such as a proxy in
+    # front of Prometheus.
+    extraEgressRules: []
+    # Extra NetworkPolicy ingress rules for the GPU worker, such as a
+    # Prometheus in another namespace scraping its metrics port.
+    extraIngressRules: []
+  # The GPU diagnostics export, GET /v1/export on the GPU worker, with the
+  # api-server's query parameters (start, end, include-metrics) and the gpu/
+  # part of its bundle. It reads only the GPU database. Pull it with
+  # kubectl port-forward svc/thoras-gpu-collector-export <port>.
+  export:
+    enabled: true
+    # Require `Authorization: Bearer <secret>`, with the secret from the
+    # gpu-export-auth-secret key of the chart's Secret (see existingSecret).
+    authSecret: true
+    service:
+      # Port of the thoras-gpu-collector-export Service.
+      port: 8080
+
+# The bundled TimescaleDB image the GPU database runs, as in the thoras chart.
+metricsCollector:
+  timescale:
+    image: "timescaledb"
+    # Keep extensionVersion matching it.
+    imageTag: "2.28.5-pg16"
+    # Extension version the GPU worker upgrades the GPU database to on start.
+    extensionVersion: "2.28.5"
+    # Port the GPU database listens on and its Service exposes.
+    containerPort: 5432
+  persistence:
+    # Fallback StorageClass for the GPU database's PVC.
+    storageClassName: ""
+  # Keeps node autoscalers from evicting the GPU database's pod:
+  # clusterAutoscaler sets cluster-autoscaler.kubernetes.io/safe-to-evict:
+  # "false", karpenter sets karpenter.sh/do-not-disrupt: "true".
+  disruptionProtection:
+    clusterAutoscaler: false
+    karpenter: false
+
+# The GPU worker runs the thoras chart's worker image and settings.
+thorasWorker:
+  # Worker image tag. Empty uses thorasVersion.
+  imageTag: ""
+  # Log level. Empty uses logLevel.
+  logLevel: ""
+  # Kubernetes client queries per second. Empty uses queriesPerSecond.
+  queriesPerSecond: ""
+  # Overrides for the global `postgresql` connection settings.
+  postgresql:
+    maxConnIdleTime: ""
+    maxConnLifetime: ""
+  prometheus:
+    # Annotate the GPU worker's pod for Prometheus scraping.
+    enabled: true
+    # Port the GPU worker serves /metrics, /health, /ready and /v1/export on.
+    port: 9102
+
+# GPU worker connection settings on the GPU database.
+postgresql:
+  # Maximum amount of time a connection may sit idle before being closed.
+  maxConnIdleTime: 5m
+  # Maximum amount of time a connection may be reused before being closed.
+  maxConnLifetime: 1h
+
+# K8s client max queries per second
+queriesPerSecond: "50"
+
+networkPolicy:
+  # NetworkPolicies for the GPU worker and the GPU database.
+  enabled: false
+  # "kubernetes" (networking.k8s.io/v1) or "cilium" (cilium.io/v2).
+  flavor: kubernetes
+  # Ports the Kubernetes API server listens on, for the "kubernetes" flavor's
+  # egress rule; see the thoras chart's networkPolicy.apiServerPorts.
+  apiServerPorts:
+  - 443
+  - 6443
+
+# Create a Prometheus Operator ServiceMonitor for the GPU worker.
+serviceMonitor:
+  enabled: false
+  # Scrape interval (e.g. "30s"). If empty, uses Prometheus default.
+  interval: ""
+  # Additional labels on the ServiceMonitor (e.g. for Prometheus discovery)
+  additionalLabels: {}
+
+# -- Additional environment variables passed to both containers
+env: []
+
+# -- Proxy settings passed to both containers
+proxy:
+  httpProxy: ""
+  httpsProxy: ""
+  noProxy: ""
+
+nodeSelector: {}
+tolerations: []
+affinity: {}
+priorityClassName: ""
+# A list fully replaces the default of none.
+topologySpreadConstraints: []
+# Pod annotations on both pods.
+podAnnotations: {}
+# Labels on every object and pod.
+labels: {}

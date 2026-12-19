@@ -950,6 +950,11 @@ DCGM exporter and Triton series from Prometheus, into the GPU database,
 database. The main worker never runs GPU collection. Rows older than
 `gpu.retention` are deleted by the GPU worker.
 
+To collect GPU data without changing a thoras release, install the
+[thoras-gpu-collector](../thoras-gpu-collector/README.md) chart instead. It
+runs the same collector and database, takes the same `gpu` values, and serves
+the GPU export from the GPU worker.
+
 ```yaml
 gpu:
   enabled: true

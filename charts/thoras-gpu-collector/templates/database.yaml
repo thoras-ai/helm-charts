@@ -1,0 +1,4 @@
+{{- include "thoras-gpu.databaseServiceAccount" (dict "root" . "c" (include "thoras-gpu-collector.gpuLibConfig" . | fromYaml)) }}
+{{- include "thoras-gpu.databasePvc" (dict "root" . "c" (include "thoras-gpu-collector.gpuLibConfig" . | fromYaml)) }}
+{{- include "thoras-gpu.databaseDeployment" (dict "root" . "c" (include "thoras-gpu-collector.gpuLibConfig" . | fromYaml)) }}
+{{- include "thoras-gpu.databaseService" (dict "root" . "c" (include "thoras-gpu-collector.gpuLibConfig" . | fromYaml)) }}

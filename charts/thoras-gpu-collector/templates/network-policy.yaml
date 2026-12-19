@@ -1,0 +1,4 @@
+{{- if .Values.networkPolicy.enabled }}
+{{- include "thoras-gpu.workerNetworkPolicy" (dict "root" . "c" (include "thoras-gpu-collector.gpuLibConfig" . | fromYaml)) }}
+{{- include "thoras-gpu.databaseNetworkPolicy" (dict "root" . "c" (include "thoras-gpu-collector.gpuLibConfig" . | fromYaml)) }}
+{{- end }}

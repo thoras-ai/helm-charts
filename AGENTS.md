@@ -1,10 +1,10 @@
 # AGENTS.md
 
-Instructions for anyone, human or agent, changing this repo. It holds two
+Instructions for anyone, human or agent, changing this repo. It holds three
 independent Helm charts: `charts/thoras/` installs the Thoras platform onto a
-cluster to observe, and `charts/thoras-console/` installs a self-hosted console
-those clusters report into. User-facing install docs are each chart's
-`README.md`.
+cluster to observe, `charts/thoras-console/` installs a self-hosted console
+those clusters report into, and `charts/thoras-gpu-collector/` installs only
+GPU data collection. User-facing install docs are each chart's `README.md`.
 
 ## Public repository
 
@@ -52,8 +52,8 @@ Use [beans](https://github.com/thoras-ai/platform/blob/main/docs/beans.md) to pl
 - Never bump a chart version in a feature PR. Merging a `version:` change in a
   `Chart.yaml` starts a release of that chart, so a version bump goes in a
   release PR of its own (see Releases).
-- The two charts can share a namespace: resource and template names must not
-  collide.
+- The charts can share a namespace: resource and template names must not
+  collide, and cluster-scoped names must not collide across releases.
 - Never change the bundled TimescaleDB volume-template labels in
   `thoras-console`. Kubernetes can't edit them in place, so the upgrade fails.
 - Every new or changed value needs its comment in `values.yaml` and its row in
@@ -65,14 +65,16 @@ Use [beans](https://github.com/thoras-ai/platform/blob/main/docs/beans.md) to pl
 What to test and how much is in the [testing guidelines](https://app.notion.com/p/thorasai/Software-Testing-Philosophy-and-Guidelines-453f18a1c5b742d3ac2e4b060d26fe38).
 
 CI (`.github/workflows/ci.yml`) runs Helm v3.19.2 with helm-unittest v1.0.2, on
-both charts:
+every chart:
 
 ```bash
 helm plugin install https://github.com/helm-unittest/helm-unittest.git --version v1.0.2
 helm lint ./charts/thoras
 helm lint ./charts/thoras-console
+helm lint ./charts/thoras-gpu-collector
 helm unittest ./charts/thoras --chart-tests-path ./charts/thoras/tests
 helm unittest ./charts/thoras-console --chart-tests-path ./charts/thoras-console/tests
+helm unittest ./charts/thoras-gpu-collector --chart-tests-path ./charts/thoras-gpu-collector/tests
 ```
 
 - A rendered-output change makes snapshot tests fail. Regenerate with
@@ -105,6 +107,21 @@ helm unittest ./charts/thoras-console --chart-tests-path ./charts/thoras-console
   monitoring. Feature flags live under `featureFlags`. Component settings
   become `SERVICE_*` environment variables on the Go binaries; their meaning is
   documented in platform `go/cmd/<binary>/README.md`.
+
+- The GPU collector's objects (`gpu-worker/`, behind `gpu.enabled`) are thin
+  includes of the `thoras-gpu` library chart, kept unpacked in
+  `charts/thoras/charts/thoras-gpu/` so a git checkout of `charts/thoras`
+  renders without `helm dependency build`. Change the GPU templates there.
+
+### `charts/thoras-gpu-collector`
+
+- The GPU worker, GPU database and export Service only, from the same
+  `thoras-gpu` library; `charts/thoras-gpu-collector/charts/thoras-gpu` is a
+  symlink to it. Its only cluster-scoped objects are a get/list/watch
+  ClusterRole and binding named after the namespace. Never add a CRD, webhook,
+  write verb or other cluster-scoped object.
+- Values use the `thoras` chart's keys for what both charts render. A change
+  to a `thoras-gpu` template changes both charts: run both charts' tests.
 
 ### `charts/thoras-console`
 
@@ -142,6 +159,7 @@ added them.
 | --- | --- | --- |
 | `thoras` | `charts/thoras/Chart.yaml` | `thorasVersion` in `charts/thoras/values.yaml` |
 | `thoras-console` | `charts/thoras-console/Chart.yaml` | `consoleVersion` in `charts/thoras-console/values.yaml` (the dashboard tag follows it unless `consoleDashboard.imageTag` is set) |
+| `thoras-gpu-collector` | `charts/thoras-gpu-collector/Chart.yaml` | `thorasVersion` in `charts/thoras-gpu-collector/values.yaml`; `release.yml` doesn't list it yet |
 
 - App versions are platform release tags such as `4.131.1`, never chart
   versions.

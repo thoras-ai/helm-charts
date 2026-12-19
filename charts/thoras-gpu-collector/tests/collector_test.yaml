@@ -1,0 +1,307 @@
+suite: collector-only GPU install
+release:
+  name: gpu
+  namespace: gpu-collector
+tests:
+  - it: renders only the collector's objects, with no CRDs, webhooks, operator or api-server
+    asserts:
+      - containsDocument:
+          kind: CustomResourceDefinition
+          apiVersion: apiextensions.k8s.io/v1
+          any: true
+        not: true
+      - containsDocument:
+          kind: MutatingWebhookConfiguration
+          apiVersion: admissionregistration.k8s.io/v1
+          any: true
+        not: true
+      - containsDocument:
+          kind: ValidatingWebhookConfiguration
+          apiVersion: admissionregistration.k8s.io/v1
+          any: true
+        not: true
+      - containsDocument:
+          kind: Role
+          apiVersion: rbac.authorization.k8s.io/v1
+          any: true
+        not: true
+
+  - it: grants only get, list and watch cluster-wide, under a name that includes the namespace
+    template: templates/rbac.yaml
+    asserts:
+      - hasDocuments:
+          count: 2
+      - equal:
+          path: metadata.name
+          value: thoras-gpu-collector-gpu-collector
+      - equal:
+          path: rules
+          value:
+            - apiGroups: [""]
+              resources: [nodes, pods, events]
+              verbs: [get, list, watch]
+            - apiGroups: [karpenter.sh]
+              resources: [nodeclaims, nodepools]
+              verbs: [get, list, watch]
+        documentIndex: 0
+      - equal:
+          path: subjects
+          value:
+            - kind: ServiceAccount
+              name: thoras-gpu-collector-worker
+              namespace: gpu-collector
+        documentIndex: 1
+
+  - it: runs the GPU-only worker with the export and its shared secret, against its own database
+    template: templates/worker.yaml
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].args
+          value: ["--gpu-collector-only"]
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SERVICE_ENABLE_GPU_EXPORT
+            value: "true"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SERVICE_GPU_EXPORT_AUTH_SECRET
+            valueFrom:
+              secretKeyRef:
+                name: thoras-gpu-collector
+                key: gpu-export-auth-secret
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: GPU_DATABASE_HOST
+            valueFrom:
+              secretKeyRef:
+                name: thoras-gpu-collector
+                key: gpu-timescale-dsn
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SERVICE_POSTGRESQL_DSN
+            value: "$(GPU_DATABASE_HOST)/gpu"
+      - notExists:
+          path: spec.template.spec.volumes
+      - notExists:
+          path: spec.template.spec.containers[0].volumeMounts
+      - equal:
+          path: spec.template.spec.serviceAccountName
+          value: thoras-gpu-collector-worker
+
+  - it: serves the export through its own Service on the worker's port
+    template: templates/export-service.yaml
+    set:
+      gpu.export.service.port: 9000
+    asserts:
+      - equal:
+          path: metadata.name
+          value: thoras-gpu-collector-export
+      - equal:
+          path: spec.ports[0]
+          value:
+            name: http-export
+            port: 9000
+            protocol: TCP
+            targetPort: http-metrics
+      - equal:
+          path: spec.selector
+          value:
+            app: thoras-gpu-collector-worker
+
+  - it: leaves the export off with gpu.export.enabled false
+    set:
+      gpu.export.enabled: false
+    asserts:
+      - hasDocuments:
+          count: 0
+        template: templates/export-service.yaml
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SERVICE_ENABLE_GPU_EXPORT
+            value: "true"
+        template: templates/worker.yaml
+        documentSelector:
+          path: kind
+          value: Deployment
+
+  - it: serves the export without a shared secret with gpu.export.authSecret false
+    template: templates/worker.yaml
+    documentSelector:
+      path: kind
+      value: Deployment
+    set:
+      gpu.export.authSecret: false
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SERVICE_ENABLE_GPU_EXPORT
+            value: "true"
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          any: true
+          content:
+            name: SERVICE_GPU_EXPORT_AUTH_SECRET
+
+  - it: generates the credentials Secret, kept on uninstall, with a DSN for its own database
+    template: templates/secret.yaml
+    asserts:
+      - equal:
+          path: metadata.annotations["helm.sh/resource-policy"]
+          value: keep
+      - matchRegex:
+          path: data["gpu-timescale-password"]
+          pattern: ^[A-Za-z0-9+/=]{44}$
+      - exists:
+          path: data["gpu-timescale-dsn"]
+      - exists:
+          path: data["gpu-export-auth-secret"]
+
+  - it: keeps the stored password and export secret on upgrade
+    template: templates/secret.yaml
+    kubernetesProvider:
+      scheme:
+        "v1/Secret":
+          gvr: { version: "v1", resource: "secrets" }
+          namespaced: true
+      objects:
+        - kind: Secret
+          apiVersion: v1
+          metadata: { name: thoras-gpu-collector, namespace: gpu-collector }
+          data:
+            gpu-timescale-password: bGl2ZS1wYXNzd29yZA==
+            gpu-export-auth-secret: bGl2ZS1leHBvcnQ=
+    asserts:
+      - equal:
+          path: data["gpu-timescale-password"]
+          value: bGl2ZS1wYXNzd29yZA==
+      - equal:
+          path: data["gpu-timescale-dsn"]
+          value: cG9zdGdyZXM6Ly9wb3N0Z3JlczpsaXZlLXBhc3N3b3JkQHRob3Jhcy1ncHUtY29sbGVjdG9yLWRhdGFiYXNlOjU0MzI=
+      - equal:
+          path: data["gpu-export-auth-secret"]
+          value: bGl2ZS1leHBvcnQ=
+
+  - it: reads every credential from existingSecret when it is set
+    set:
+      existingSecret: my-gpu-secret
+    asserts:
+      - hasDocuments:
+          count: 0
+        template: templates/secret.yaml
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: POSTGRES_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: my-gpu-secret
+                key: gpu-timescale-password
+        template: templates/database.yaml
+        documentSelector:
+          path: kind
+          value: Deployment
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SERVICE_GPU_EXPORT_AUTH_SECRET
+            valueFrom:
+              secretKeyRef:
+                name: my-gpu-secret
+                key: gpu-export-auth-secret
+        template: templates/worker.yaml
+        documentSelector:
+          path: kind
+          value: Deployment
+
+  - it: keeps the database PVC and sizes it from gpu.maxStorageMB
+    template: templates/database.yaml
+    documentSelector:
+      path: kind
+      value: PersistentVolumeClaim
+    set:
+      gpu.maxStorageMB: 8192
+    asserts:
+      - equal:
+          path: metadata.name
+          value: thoras-gpu-collector-database-data
+      - equal:
+          path: metadata.annotations["helm.sh/resource-policy"]
+          value: keep
+      - equal:
+          path: spec.resources.requests.storage
+          value: 12Gi
+
+  - it: fails on gpu.maxStorageMB 0
+    template: templates/database.yaml
+    set:
+      gpu.maxStorageMB: 0
+    asserts:
+      - failedTemplate:
+          errorPattern: gpu.maxStorageMB must be above 0
+
+  - it: admits only the collector's worker to its database
+    template: templates/network-policy.yaml
+    set:
+      networkPolicy.enabled: true
+    asserts:
+      - hasDocuments:
+          count: 2
+      - equal:
+          path: spec.ingress[0].from
+          value:
+            - podSelector:
+                matchLabels:
+                  app: thoras-gpu-collector-worker
+        documentIndex: 1
+      - equal:
+          path: spec.podSelector.matchLabels.app
+          value: thoras-gpu-collector-database
+        documentIndex: 1
+
+  - it: uses its own pull Secret name, never the thoras chart's
+    set:
+      imageCredentials.password: key
+    asserts:
+      - equal:
+          path: metadata.name
+          value: thoras-gpu-collector-registry
+        template: templates/registry-secret.yaml
+      - equal:
+          path: imagePullSecrets
+          value:
+            - name: thoras-gpu-collector-registry
+        template: templates/worker.yaml
+        documentSelector:
+          path: kind
+          value: ServiceAccount
+
+  - it: uses imageCredentials.secretRef for pulls when set
+    template: templates/worker.yaml
+    documentSelector:
+      path: kind
+      value: ServiceAccount
+    set:
+      imageCredentials.secretRef: thoras-secret-registry
+    asserts:
+      - equal:
+          path: imagePullSecrets
+          value:
+            - name: thoras-secret-registry
+
+  - it: fails when both imageCredentials.password and secretRef are set
+    template: templates/registry-secret.yaml
+    set:
+      imageCredentials.password: key
+      imageCredentials.secretRef: other
+    asserts:
+      - failedTemplate:
+          errorMessage: imageCredentials.password and imageCredentials.secretRef are both set; set only one

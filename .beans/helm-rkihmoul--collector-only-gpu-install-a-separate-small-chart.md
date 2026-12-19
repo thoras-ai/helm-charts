@@ -1,7 +1,7 @@
 ---
 # helm-rkihmoul
 title: Collector-only GPU install as a separate chart, with the export served by the GPU worker
-status: draft
+status: accepted
 type: design
 tags:
     - chart
@@ -13,40 +13,34 @@ refs:
     - linear:THO-891
     - linear:THO-384
     - linear:THO-602
+    - linear:THO-892
     - pr:thoras-ai/helm-charts#1044
     - pr:thoras-ai/platform#5825
-    - code:charts/thoras/templates/gpu-worker/rbac.yaml
+    - code:charts/thoras/charts/thoras-gpu/templates/_worker.tpl
+    - code:charts/thoras/charts/thoras-gpu/templates/_database.tpl
+    - code:charts/thoras-gpu-collector/templates/_helpers.tpl
+    - code:charts/thoras-gpu-collector/templates/secret.yaml
 created_at: 2026-12-18T21:04:36Z
-updated_at: 2026-12-18T21:04:36Z
+updated_at: 2026-12-18T22:00:00Z
 ---
 
 ## Context
 THO-891 asks for an install of only the GPU collector, its database and the diagnostics export, next to an existing `thoras` release that must not change, with no operator, no webhooks, no CRDs and no cluster-scoped writes. Today the collector exists only behind `gpu.enabled` in the `thoras` chart (helm-ih802iwe).
 
 ## What serves the GPU export today
-Only the api-server. `GET /v1/export` is registered by the diagnostics handler in platform `go/internal/rest/diagnostics.go`; `loadGPU` writes `gpu/<table>.jsonl` through `GPURepository.ExportGPUTable` on the pool opened from `SERVICE_GPU_POSTGRESQL_DSN` (`go/cmd/api-server/main.go`). The GPU worker's server (`gpuRouter` in `go/cmd/worker/gpu_mode.go`) serves only `/health`, `/ready` and `/metrics`.
+Only the api-server, and it can't be reused in a collector-only install. It needs the main Thoras database and the `thoras.ai` CRDs, ships every route of the product API including the mutating ones, and adds a second set of cluster-wide watches. The existing release's api-server can't serve it either: the install must not change that release, and releases before platform 4.141.0 don't read the GPU database. Details are in THO-892.
 
-The api-server can't be reused in a collector-only install as it is:
+## Export path
+The GPU worker gets an opt-in export on its existing port at `/v1/export` (THO-892):
 
-- `NewApiConfig` always builds the main database pools, a River client, the Postgres blob store with its cleanup loop, and informers on AIScaleTargets, HPAs, VPAs, pods and the rest. With no main database, the only database to point it at is the GPU one, which would then take the api-server's blob, audit and River writes, and an api-server with `SERVICE_SHOULD_MIGRATE_ON_START` would migrate the main schema into it.
-- `exportTargets` lists AIScaleTargets before streaming, so the export depends on the `thoras.ai` CRDs and their informer.
-- It ships every route of the product API, including the mutating ones, and a second set of cluster-wide watches beside the existing release's and the GPU worker's. That is the surface the collector-only install exists to leave out, and it adds to the watch load noted in THO-602.
-
-The existing release's api-server can't serve it either: the install must not change that release, and releases before platform 4.141.0 don't read `SERVICE_GPU_POSTGRESQL_DSN`.
-
-## Export path (needs a platform change)
-The GPU-only worker process gets an opt-in `--enable-gpu-export` (`SERVICE_ENABLE_GPU_EXPORT`, default false) that adds `GET /v1/export` to `gpuRouter`:
-
-- Same query parameters as the api-server's (`start`, `end`, `include-metrics`), same bundle layout for the `gpu/` part plus `version.json` and `manifest.json`, so `go/devtools/import-diagnostics` loads it unchanged.
-- Shared code, not a copy: move `loadGPU`, the zip and manifest writer and the GPU sample window out of `internal/rest` into a package both binaries use. The api-server's bundle doesn't change.
-- Its own pool of at most 2 connections on the GPU database, as the api-server's, so an export never takes the collector's write connections. Rows stream from the database to the response, so memory doesn't grow with the range.
-- Streaming only. No `/v1/exports` background builds, so no blob store and nothing staged in any database.
-- Guarded by a shared secret in the `Authorization` header when set (the api-server's `--enable-simple-auth-secret` pattern), since `/metrics` on the same port is reachable from the namespace.
-- No new Kubernetes access: the export reads only the GPU database.
+- Same query parameters (`start`, `end`, `include-metrics`) and the same layout for the `gpu/` part of the bundle as the api-server's export.
+- Reads only the GPU database, on a small pool of its own, so an export never takes the collector's write connections. No new Kubernetes access.
+- Enabled with `SERVICE_ENABLE_GPU_EXPORT=true` and guarded by `SERVICE_GPU_EXPORT_AUTH_SECRET`, sent as `Authorization: Bearer <secret>`, since `/metrics` on the same port is reachable from the namespace.
+- The chart sets both as environment variables, not arguments, so a worker image without the export keeps collecting and answers `/v1/export` with 404, rather than crash-looping on an unknown flag.
 
 Rejected:
 
-- A slim api-server mode (`--gpu-diagnostics-only`) as a third Deployment. It isolates export load from collection, but adds a Deployment and an image entry point to review for a handler that only reads the GPU database, and the api-server's startup would need a second code path that skips most of `NewApiConfig`.
+- A slim api-server mode as a third Deployment. It isolates export load from collection, but adds a Deployment and an image entry point to review for a handler that only reads the GPU database.
 - The api-server as it is, pointed at the GPU database (above).
 - `pg_dump` of the GPU database instead of the export. Still the better path for a full 60-day window (THO-384, gotcha 14), but it doesn't meet the acceptance criterion.
 
@@ -62,15 +56,15 @@ This narrows helm-ih802iwe's rejection of a separate chart, which was about deli
 What the chart renders:
 
 - The GPU worker and GPU database from helm-ih802iwe (Deployments, Services, ServiceAccounts, the kept PVC, NetworkPolicies, optional ServiceMonitor), with the same probes, `Recreate`, storage cap, PVC sizing and keep policy.
-- One ClusterRole and ClusterRoleBinding, get/list/watch only on core `nodes`, `pods`, `events` and `karpenter.sh` `nodeclaims`, `nodepools`, named `thoras-gpu-collector-<namespace>` so neither a `thoras` release nor another collector install clashes. Every other object is namespaced and prefixed `thoras-gpu-collector`, so it can share a namespace with `thoras` (the AGENTS.md rule), though its own namespace is the documented default.
-- No CRDs, webhooks, operator, api-server, dashboard, config-controller or `thoras-monitor-config`. The GPU-only worker process reads none of that config; check its startup without the mount.
-- Credentials: the GPU database password and the export secret come from an existing Secret the installer names, or a chart-created Secret that keeps its value across upgrades with `lookup` and `helm.sh/resource-policy: keep`. helm-ih802iwe rejected `lookup` because Argo CD and `helm template` re-roll the value; here the database sets its password on every start (the `postStart` hook already in the template), and the docs tell Argo CD users to name an existing Secret. Rejected: bundling config-controller, a second credential controller with namespace-wide Secret and Deployment writes, for two values.
-- Reuse: the GPU templates move into a library chart, `charts/thoras-gpu-lib`, that both charts depend on with `file://`. The `thoras` chart's render must stay byte-identical (snapshot tests), and `release.yml` runs `helm dependency build` before packaging and lists the new chart. Rejected: copying the templates, which drift.
-
-## Verification plan for the build
-- `helm template` of the new chart, checked by the RBAC script: only get/list/watch cluster-wide, no admission webhooks, no CRDs.
-- On a throwaway minikube profile: install `thoras` 5.22.0 normally, install the collector-only chart beside it, diff `helm get manifest` of the `thoras` release before and after, pull `/v1/export?include-metrics=true` through a port-forward (`gpu/` files present, sample tables empty without GPUs), uninstall the collector-only release, check the `thoras` release is intact.
-- `helm unittest` and `helm lint` on all three charts.
+- An export Service, `thoras-gpu-collector-export`, to the worker's metrics port, with `gpu.export.enabled` (default on).
+- One ClusterRole and ClusterRoleBinding, get/list/watch only on core `nodes`, `pods`, `events` and `karpenter.sh` `nodeclaims`, `nodepools`, named `thoras-gpu-collector-<namespace>` so neither a `thoras` release nor another collector install clashes. Every other object is namespaced and prefixed `thoras-gpu-collector`, so it can share a namespace with `thoras` (the AGENTS.md rule), though its own namespace is the documented default. The pull Secret it creates is `thoras-gpu-collector-registry`, never the `thoras` chart's `thoras-secret-registry`.
+- No CRDs, webhooks, operator, api-server, dashboard, config-controller or `thoras-monitor-config`. The GPU-only worker process reads none of that config and starts without the mount.
+- Credentials: the GPU database password, its DSN and the export secret come from `existingSecret`, or from a chart-created `thoras-gpu-collector` Secret that keeps its values across upgrades with `lookup` and survives uninstall with `helm.sh/resource-policy: keep`, so a reinstall opens the kept database. helm-ih802iwe rejected `lookup` because Argo CD and `helm template` re-roll the value; here the database also sets its password on every start (the `postStart` hook already in the template), and the values and README tell Argo CD users to set `existingSecret`. Rejected: bundling config-controller, a second credential controller with namespace-wide Secret and Deployment writes, for two values.
+- Reuse: the GPU templates and their two GPU-only helpers move into a library chart, `thoras-gpu`, kept unpacked at `charts/thoras/charts/thoras-gpu/`; `charts/thoras-gpu-collector/charts/thoras-gpu` is a symlink to it. Each object is a named template taking the chart root and a config dict that names the objects and turns parts on (monitor ConfigMap mounts for `thoras`, the export for the collector). The templates call the generic helpers (labels, annotations, env, image tag, secret refs, TLS, telemetry) through the calling chart's prefix, so `thoras` keeps its helpers where they are and the collector defines its own. Values are read at the `thoras` chart's paths, so a `gpu` block carries over between the charts.
+  - Unpacked, not `file://` with `helm dependency build`: environments install `thoras` from a git checkout of `charts/thoras` (the helm-git plugin's sparse checkout), which would not contain a sibling directory, and CI and `release.yml` need no new step.
+  - The `thoras` chart's render is byte-identical before and after the move, checked by rendering it at both commits under its default values, `gpu.enabled`, the sizing values recommended in THO-384, GPU variants with NetworkPolicies, TLS and telemetry, and every `set` and `values` block in its unit tests. Failed renders keep the same template and message; only their line numbers move.
+  - Rejected: copying the templates into the new chart, which drift; and a profile, above.
+- `release.yml` doesn't list the new chart, so merging the chart at `0.1.0` publishes nothing. Its first release PR adds the version check and the package line, once a platform release has the export.
 
 ## Consequences
-The collector-only install needs a platform release with `--enable-gpu-export`; until then the chart can't meet the export criterion. With the export on the collector, a large export competes with collection for CPU in one pod; the separate pool keeps it off the collector's connections.
+The collector-only install's export needs a platform release with `--enable-gpu-export` (THO-892); with 4.141.0 it collects and the export answers 404. A change to a `thoras-gpu` template changes both charts. With the export on the collector, a large export competes with collection for CPU in one pod; the separate pool keeps it off the collector's connections.
