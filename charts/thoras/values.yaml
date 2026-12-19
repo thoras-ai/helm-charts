@@ -118,7 +118,8 @@ featureFlags:
   enableAstRecordMirroring: true
   enableForecastCollectorAntiAffinity: false
   enableMultiDimensional: false
-  # Enable the grouped forecast engine for ASTs with a shared model group.
+  # Enable the grouped forecast engine for ASTs that set model.group. Each AST
+  # still forecasts from its own metrics; nothing is shared within a group.
   enableModelGroups: false
   # Turns on CI and run-to-completion workload sizing (preview), passed to the
   # operator, worker and API server. The operator evaluates
