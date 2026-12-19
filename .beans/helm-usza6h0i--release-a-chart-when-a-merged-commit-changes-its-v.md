@@ -44,6 +44,7 @@ updated_at: 2026-12-19T08:09:27Z
 ## Consequences
 - Detection compares only the tip commit with its parent, so a bump reaches `main` only through a PR (AGENTS.md).
 - If a collector release fails before chart-releaser uploads it, every later push to `main` retries it, and fails at the image check while the platform release is missing. `skip_existing` keeps re-runs safe.
+- If chart-releaser creates the `thoras-gpu-collector-<version>` release but its `.tgz` upload or the `gh-pages` index push fails, the tag exists, so later pushes skip the collector and `index.yaml` lacks that version. To recover, delete that release and its tag, then re-run the release workflow on `main`.
 - The tag check asks origin (`git ls-remote`), so it doesn't depend on the checkout's tags, and an error listing tags fails the release rather than republishing.
 - A `workflow_dispatch` run from another branch never takes the missing-tag path.
 - A console-only release is not image-checked.
