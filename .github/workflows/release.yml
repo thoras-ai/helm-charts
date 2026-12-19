@@ -49,7 +49,31 @@ jobs:
             echo "console_bump=false" >> "$GITHUB_OUTPUT"
           fi
 
-          if [ -n "$LATEST_HELM" ] || [ -n "$LATEST_CONSOLE" ]; then
+          # thoras-gpu-collector also releases from main whenever its version
+          # has no release tag, which first published 0.1.0, the version it was
+          # added at. Ask origin, so a shallow or tagless checkout can't
+          # republish it.
+          GPU_COLLECTOR_DIFF=$(git diff "$(git rev-parse HEAD^1)..HEAD" charts/thoras-gpu-collector/Chart.yaml)
+          LATEST_GPU_COLLECTOR=$(echo "$GPU_COLLECTOR_DIFF" | grep -E '^\+version:' | sed 's/^+version: *//' || true)
+          if [ -z "$LATEST_GPU_COLLECTOR" ] && [ "$GITHUB_REF" = "refs/heads/main" ]; then
+            GPU_COLLECTOR_VERSION=$(grep -E '^version:' charts/thoras-gpu-collector/Chart.yaml | sed 's/^version: *//')
+            # Exit code 2 means no matching ref; anything else fails the step.
+            TAG_STATUS=0
+            git ls-remote --exit-code --tags origin "refs/tags/thoras-gpu-collector-$GPU_COLLECTOR_VERSION" > /dev/null || TAG_STATUS=$?
+            if [ "$TAG_STATUS" -eq 2 ]; then
+              LATEST_GPU_COLLECTOR="$GPU_COLLECTOR_VERSION"
+            elif [ "$TAG_STATUS" -ne 0 ]; then
+              echo "::error::Could not list tags on origin (git ls-remote exit $TAG_STATUS)"
+              exit 1
+            fi
+          fi
+          if [ -n "$LATEST_GPU_COLLECTOR" ]; then
+            echo "gpu_collector_bump=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "gpu_collector_bump=false" >> "$GITHUB_OUTPUT"
+          fi
+
+          if [ -n "$LATEST_HELM" ] || [ -n "$LATEST_CONSOLE" ] || [ -n "$LATEST_GPU_COLLECTOR" ]; then
             echo "is_bump=true" >> "$GITHUB_OUTPUT"
           else
             echo "is_bump=false" >> "$GITHUB_OUTPUT"
@@ -74,38 +98,52 @@ jobs:
           if [ "${{ steps.version_bump.outputs.console_bump }}" = "true" ]; then
             helm package charts/thoras-console -d .cr-release-packages
           fi
+          if [ "${{ steps.version_bump.outputs.gpu_collector_bump }}" = "true" ]; then
+            helm package charts/thoras-gpu-collector -d .cr-release-packages
+          fi
 
       - name: Verify platform images were released
-        if: steps.version_bump.outputs.thoras_bump == 'true'
+        if: steps.version_bump.outputs.thoras_bump == 'true' || steps.version_bump.outputs.gpu_collector_bump == 'true'
         shell: bash
         env:
           PLATFORM_DISPATCH_TOKEN: ${{ secrets.PLATFORM_DISPATCH_TOKEN }}
+          THORAS_BUMP: ${{ steps.version_bump.outputs.thoras_bump }}
+          GPU_COLLECTOR_BUMP: ${{ steps.version_bump.outputs.gpu_collector_bump }}
         run: |
-          # Check whether thorasVersion changed in this commit.
-          LATEST_APP=$(git diff HEAD^1..HEAD charts/thoras/values.yaml \
-            | grep '^+thorasVersion:' \
-            | sed 's/^+thorasVersion: *"\?\([^"]*\)"\?.*/\1/' || true)
+          # Check the thorasVersion of each chart being released: the one this
+          # commit sets, and for a first gpu-collector release the one it ships.
+          APPS=""
+          if [ "$THORAS_BUMP" = "true" ]; then
+            APPS="$APPS $(git diff HEAD^1..HEAD charts/thoras/values.yaml \
+              | grep '^+thorasVersion:' \
+              | sed 's/^+thorasVersion: *"\?\([^"]*\)"\?.*/\1/' || true)"
+          fi
+          if [ "$GPU_COLLECTOR_BUMP" = "true" ]; then
+            APPS="$APPS $(grep '^thorasVersion:' charts/thoras-gpu-collector/values.yaml \
+              | sed 's/^thorasVersion: *"\?\([^"]*\)"\?.*/\1/')"
+          fi
+          APPS=$(echo $APPS | tr ' ' '\n' | sort -u)
 
-          if [ -z "$LATEST_APP" ]; then
+          if [ -z "$APPS" ]; then
             echo "thorasVersion unchanged — helm-only release, skipping platform image check"
             exit 0
           fi
 
-          echo "Checking that platform 'Release on tag' succeeded for $LATEST_APP ..."
+          for LATEST_APP in $APPS; do
+            echo "Checking that platform 'Release on tag' succeeded for $LATEST_APP ..."
 
-          RESPONSE=$(curl -sf --max-time 30 \
-            -H "Authorization: token $PLATFORM_DISPATCH_TOKEN" \
-            -H "Accept: application/vnd.github.v3+json" \
-            "https://api.github.com/repos/thoras-ai/platform/actions/workflows/release.yaml/runs?event=push&branch=$LATEST_APP&status=success&per_page=1")
+            RESPONSE=$(curl -sf --max-time 30 \
+              -H "Authorization: token $PLATFORM_DISPATCH_TOKEN" \
+              -H "Accept: application/vnd.github.v3+json" \
+              "https://api.github.com/repos/thoras-ai/platform/actions/workflows/release.yaml/runs?event=push&branch=$LATEST_APP&status=success&per_page=1")
 
-          COUNT=$(echo "$RESPONSE" | jq '.total_count')
+            if ! echo "$RESPONSE" | jq -e '.total_count > 0' > /dev/null; then
+              echo "::error::No successful 'Release on tag' run found for platform $LATEST_APP. Images may not exist in the registry. Check https://github.com/thoras-ai/platform/actions/workflows/release.yaml before retrying."
+              exit 1
+            fi
 
-          if [ "$COUNT" -eq 0 ]; then
-            echo "::error::No successful 'Release on tag' run found for platform $LATEST_APP. Images may not exist in the registry. Check https://github.com/thoras-ai/platform/actions/workflows/release.yaml before retrying."
-            exit 1
-          fi
-
-          echo "Platform release for $LATEST_APP completed successfully"
+            echo "Platform release for $LATEST_APP completed successfully"
+          done
 
       - name: Run chart-releaser
         if: steps.version_bump.outputs.is_bump == 'true'

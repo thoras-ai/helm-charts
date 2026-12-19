@@ -1,28 +1,29 @@
 ---
 # helm-zg742gjj
-title: "Release a chart only when a merged commit changes its version line"
-status: accepted
+title: Release a chart only when a merged commit changes its version line
+status: superseded
 type: decision
+priority: normal
 tags:
     - backfill
     - chart
     - release
     - ci
     - versioning
-created_at: 2026-11-07T02:18:26Z
-updated_at: 2026-11-07T02:18:26Z
 decided_at: 2026-10-22
 refs:
-    - "pr:thoras-ai/helm-charts#766"
-    - "pr:thoras-ai/helm-charts#758"
-    - "pr:thoras-ai/helm-charts#816"
-    - "pr:thoras-ai/helm-charts#905"
-    - "pr:thoras-ai/helm-charts#910"
-    - "pr:thoras-ai/helm-charts#924"
-    - "pr:thoras-ai/helm-charts#955"
-    - "pr:thoras-ai/helm-charts#972"
-    - "doc:AGENTS.md"
-    - "code:.github/workflows/release.yml"
+    - pr:thoras-ai/helm-charts#766
+    - pr:thoras-ai/helm-charts#758
+    - pr:thoras-ai/helm-charts#816
+    - pr:thoras-ai/helm-charts#905
+    - pr:thoras-ai/helm-charts#910
+    - pr:thoras-ai/helm-charts#924
+    - pr:thoras-ai/helm-charts#955
+    - pr:thoras-ai/helm-charts#972
+    - doc:AGENTS.md
+    - code:.github/workflows/release.yml
+created_at: 2026-11-07T02:18:26Z
+updated_at: 2026-12-19T08:09:42Z
 ---
 
 ## Context
