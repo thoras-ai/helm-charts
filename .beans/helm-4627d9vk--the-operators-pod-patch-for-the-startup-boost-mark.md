@@ -12,8 +12,9 @@ refs:
     - commit:aa9c6c7
     - code:charts/thoras/templates/operator/startup-boost-admission-policy.yaml
     - code:charts/thoras/templates/operator/rbac.yaml
+    - code:charts/thoras/tests/cpu_startup_boost_pod_patch_test.yaml
 created_at: 2026-12-18T15:00:58Z
-updated_at: 2026-12-18T21:27:45Z
+updated_at: 2026-12-19T01:16:50Z
 ---
 
 ## Context
@@ -30,6 +31,8 @@ updated_at: 2026-12-18T21:27:45Z
 - It also refuses adding the marker to a pod without one, so the operator's patch right cannot mark an unmarked pod.
 - It allows any change to an existing marker's value. The undo needs that: in a pod whose containers' boosts end at different times, it clears the finished containers' entries and writes the remaining JSON back.
 - A rewritten value stays within the marker's bound: the marker is an untrusted hint that never sets a resize target, so a rewrite can at most delay CPU correction until the undo runs or lower CPU to Thoras's own plan, never below `lowerbound`, and never restarts a container.
+- The policy and its binding are `pre-install,pre-upgrade` hooks (weights -10 and -9) with `before-hook-creation`, so Helm applies them before the release's other resources, including the role that grants the patch. A failed hook stops the upgrade before the grant. Decided 2026-12-18.
+- The binding needs no account of its own: the policy's match condition and the operator's role bindings both read `thorasOperator.serviceAccount.name`, and a unit test renders both with a renamed account.
 - `failurePolicy: Fail` and `validationActions: [Deny]`. Each validation answers `Forbidden`, which the operator handles as it does a missing grant: it leaves the marker and goes on with the pass. An `Invalid` answer would fail the pass and requeue it with backoff, for example when another admission webhook changes the pod in the same update.
 - With the flag on, the render fails with a message naming Kubernetes 1.30 unless `.Capabilities.APIVersions` lists `admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy` or `.Capabilities.KubeVersion` is 1.30 or newer. `helm template` without cluster API versions lists no kinds, so the version check keeps offline and GitOps renders working with Helm 3.15 or newer, whose default version is 1.30 or later, except Helm 4.0.0, which defaults to 1.20 (older Helm and 4.0.0 need `--kube-version`); a live cluster before 1.30 lists no such kind and reports its own version. Decided 2026-12-18.
 
@@ -43,10 +46,13 @@ updated_at: 2026-12-18T21:27:45Z
 
 ## Consequences
 
-- Turning the flag off removes the grant and the policy together; the operator then leaves markers in place, which the platform treats as inert.
-- Helm does not order ValidatingAdmissionPolicy before RBAC, so when the flag is turned on the grant can be active for a few seconds before the policy is.
-- An upgrade that turns the flag on and fails after the role is applied but before the policy and binding are leaves the grant unfenced until a retried upgrade applies them or the flag is turned off. Helm does not roll back applied resources without `--atomic` (`--rollback-on-failure` in Helm 4).
-- A renamed operator service account (`thorasOperator.serviceAccount.name`) is matched by the policy.
+- Turning the flag off removes the grant; the operator then leaves markers in place, which the platform treats as inert.
+- Helm does not delete hooks, so the policy and binding stay after the flag is turned off or the chart is uninstalled. They match only the operator's account, which then has no pod patch grant, so they refuse nothing it can do. Removing them is a manual `kubectl delete`. Accepted over a fence that can lag the grant.
+- An upgrade that turns the flag on and fails after the hooks leaves the fence in place (checked on a Kubernetes 1.33 minikube with Helm 4.3.3: the policy and binding were created before the role's grant, and an upgrade failing in the main resources left the fence without the grant).
+- `before-hook-creation` deletes and recreates the policy and binding on every upgrade, while the previous release's grant is still active, so the fence is absent for the moment between the delete and the create, plus the API server's policy sync.
+- Renaming the operator's account moves the policy's match in the hooks, before the role bindings move the grant in the main resources, so the old account keeps the grant unfenced until the bindings are applied.
+- The policy's name is fixed and cluster-scoped, and hooks get no Helm ownership check. A second Thoras release in another namespace with the flag on replaces it in its hooks, matching its own operator account, before its install fails on the operator's cluster-scoped roles; one Thoras release per cluster is assumed.
+- `helm template` renders the hooks as ordinary manifests. Argo CD runs them as `PreSync` hooks, ordered by hook weight, before the sync that applies the role. A pipeline that renders with `--no-hooks` drops the policy and binding, and one that applies everything in a single `kubectl apply` gives no order between the policy and the grant.
 
 ## Provenance
 

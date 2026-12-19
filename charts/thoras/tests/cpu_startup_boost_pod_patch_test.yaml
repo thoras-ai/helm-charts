@@ -137,16 +137,89 @@ tests:
       - hasDocuments:
           count: 0
 
-  - it: Matches a renamed operator service account
-    template: operator/startup-boost-admission-policy.yaml
+  - it: Fences the same renamed service account the Role binding grants
+    templates:
+      - operator/rbac.yaml
+      - operator/startup-boost-admission-policy.yaml
     set:
       featureFlags.enableCpuStartupBoost: true
       thorasOperator.serviceAccount.name: custom-operator
     asserts:
       - equal:
+          path: subjects
+          value: [{kind: ServiceAccount, name: custom-operator, namespace: thoras}]
+        template: operator/rbac.yaml
+        documentSelector: {path: '$[?(@.kind == "ClusterRoleBinding")].metadata.name', value: thoras-operator}
+      - equal:
           path: spec.matchConditions[0].expression
           value: request.userInfo.username == "system:serviceaccount:thoras:custom-operator"
+        template: operator/startup-boost-admission-policy.yaml
         documentIndex: 0
+
+  - it: Fences the same renamed service account in rbac.namespaces
+    templates:
+      - operator/rbac.yaml
+      - operator/startup-boost-admission-policy.yaml
+    set:
+      featureFlags.enableCpuStartupBoost: true
+      thorasOperator.serviceAccount.name: custom-operator
+      rbac.namespaces: [app-a]
+    asserts:
+      - equal:
+          path: subjects
+          value: [{kind: ServiceAccount, name: custom-operator, namespace: thoras}]
+        template: operator/rbac.yaml
+        documentSelector: {path: '$[?(@.kind == "RoleBinding")].metadata.namespace', value: app-a}
+      - equal:
+          path: spec.matchConditions[0].expression
+          value: request.userInfo.username == "system:serviceaccount:thoras:custom-operator"
+        template: operator/startup-boost-admission-policy.yaml
+        documentIndex: 0
+
+  - it: Applies the policy, then its binding, as hooks before the Role
+    template: operator/startup-boost-admission-policy.yaml
+    set:
+      featureFlags.enableCpuStartupBoost: true
+    asserts:
+      - equal:
+          path: metadata.annotations
+          value:
+            helm.sh/hook: pre-install,pre-upgrade
+            helm.sh/hook-weight: "-10"
+            helm.sh/hook-delete-policy: before-hook-creation
+            argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+        documentIndex: 0
+      - equal:
+          path: metadata.annotations
+          value:
+            helm.sh/hook: pre-install,pre-upgrade
+            helm.sh/hook-weight: "-9"
+            helm.sh/hook-delete-policy: before-hook-creation
+            argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+        documentIndex: 1
+
+  - it: Keeps the operator's pod patch grant out of hooks
+    template: operator/rbac.yaml
+    set:
+      featureFlags.enableCpuStartupBoost: true
+    asserts:
+      - notExists:
+          path: metadata.annotations["helm.sh/hook"]
+        documentSelector: {path: '$[?(@.kind == "ClusterRole")].metadata.name', value: thoras-operator}
+
+  - it: Keeps the operator's pod patch grant in rbac.namespaces out of hooks
+    template: operator/rbac.yaml
+    set:
+      featureFlags.enableCpuStartupBoost: true
+      rbac.namespaces: [app-a]
+    asserts:
+      - contains:
+          path: rules
+          content: {apiGroups: [""], resources: [pods], verbs: [patch]}
+        documentSelector: {path: '$[?(@.kind == "Role")].metadata.namespace', value: app-a}
+      - notExists:
+          path: metadata.annotations["helm.sh/hook"]
+        documentSelector: {path: '$[?(@.kind == "Role")].metadata.namespace', value: app-a}
 
   - it: Never grants the worker or API server patch on pods in rbac.namespaces
     templates:

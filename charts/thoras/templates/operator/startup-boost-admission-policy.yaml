@@ -10,10 +10,20 @@
 # which the operator's status grant reaches and which keeps metadata changes;
 # the operator never writes pod status. A refusal is Forbidden, which the
 # operator handles like a missing grant: it leaves the marker.
+#
+# The policy and binding are pre-install and pre-upgrade hooks, so they exist
+# before the Role grants the patch, and a failed hook stops the upgrade before
+# the grant. Helm leaves hooks behind on uninstall and when the flag is turned
+# off; the policy then fences an operator that has no patch grant.
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicy
 metadata:
   name: thoras-operator-startup-boost-marker
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-10"
+    helm.sh/hook-delete-policy: before-hook-creation
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
   labels:
     {{- include "thoras.resourceLabels" (dict "root" . "component" .Values.thorasOperator.labels) | nindent 4 }}
 spec:
@@ -62,6 +72,11 @@ apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicyBinding
 metadata:
   name: thoras-operator-startup-boost-marker
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-9"
+    helm.sh/hook-delete-policy: before-hook-creation
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
   labels:
     {{- include "thoras.resourceLabels" (dict "root" . "component" .Values.thorasOperator.labels) | nindent 4 }}
 spec:

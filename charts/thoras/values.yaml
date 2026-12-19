@@ -129,8 +129,12 @@ featureFlags:
   # worker, grants the operator patch on pods to remove the
   # thoras.ai/startup-boost marker when a boost ends, and installs the
   # thoras-operator-startup-boost-marker ValidatingAdmissionPolicy, which
-  # refuses any other change in the operator's pod patches. Needs Kubernetes
-  # 1.33 or newer (in-place resize). Off, none of these are rendered.
+  # refuses any other change in the operator's pod patches. The policy and its
+  # binding are pre-install and pre-upgrade hooks, applied before the grant;
+  # rendering without hooks (--no-hooks) leaves the grant unfenced. Helm keeps
+  # them when the flag is turned off or the chart is uninstalled; they then
+  # fence an operator without the grant. Needs Kubernetes 1.33 or newer
+  # (in-place resize). Off, none of these are rendered.
   enableCpuStartupBoost: false
   # Render the pre-5.0 `api-client-secret` and `thoras-timescale-password`
   # Secrets so config-controller can migrate their values into
