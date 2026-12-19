@@ -1,0 +1,119 @@
+{{- if .Values.featureFlags.enableCpuStartupBoost }}
+{{- /* helm template lists no kinds offline, so its default Kubernetes version stands in there. */}}
+{{- if not (or (.Capabilities.APIVersions.Has "admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy") (semverCompare ">=1.30-0" .Capabilities.KubeVersion.Version)) }}
+{{- fail "featureFlags.enableCpuStartupBoost needs admissionregistration.k8s.io/v1 ValidatingAdmissionPolicy (Kubernetes 1.30 or newer) to fence the operator's pod patch" }}
+{{- end }}
+# The operator's patch on pods exists only to remove the thoras.ai/startup-boost
+# marker. RBAC cannot scope a verb to one annotation, so this policy refuses
+# any pod patch from the operator's service account that changes anything else,
+# or that adds the marker to a pod without one. It also covers pods/status,
+# which the operator's status grant reaches and which keeps metadata changes;
+# the operator never writes pod status. A refusal is Forbidden, which the
+# operator handles like a missing grant: it leaves the marker.
+#
+# Two copies fence it. The release's own policy and binding are updated in
+# place, so an upgrade never removes them. A copy as pre-install and
+# pre-upgrade hooks is in place before the Role grants the patch on a first
+# install or enablement, and it also matches the account the operator was
+# granted under before the upgrade, so renaming the account leaves neither
+# unfenced. Helm leaves the hook copy behind on uninstall and when the flag is
+# turned off; it then fences an operator that has no patch grant.
+{{- $current := printf "system:serviceaccount:%s:%s" .Release.Namespace .Values.thorasOperator.serviceAccount.name }}
+{{- /*
+The accounts the operator was granted under before this upgrade, read only
+from cluster-scoped objects this release writes: the account the release's
+policy copy recorded, and the subjects of the operator's ClusterRoleBinding.
+Namespaced RoleBindings are not read: a namespace admin can create one with
+the same name. lookup finds none offline or on a first install.
+*/}}
+{{- $bound := list $current }}
+{{- with (lookup "admissionregistration.k8s.io/v1" "ValidatingAdmissionPolicy" "" "thoras-operator-startup-boost-marker") }}
+{{- with (dig "metadata" "annotations" "thoras.ai/operator-username" "" .) }}
+{{- $bound = append $bound . }}
+{{- end }}
+{{- end }}
+{{- range (dig "subjects" list (lookup "rbac.authorization.k8s.io/v1" "ClusterRoleBinding" "" "thoras-operator")) }}
+{{- if eq (dig "kind" "" .) "ServiceAccount" }}
+{{- $bound = append $bound (printf "system:serviceaccount:%s:%s" (dig "namespace" "" .) (dig "name" "" .)) }}
+{{- end }}
+{{- end }}
+{{- include "thoras.startupBoostMarkerPolicy" (dict "root" . "name" "thoras-operator-startup-boost-marker" "usernames" (list $current)) }}
+---
+{{ include "thoras.startupBoostMarkerPolicy" (dict "root" . "name" "thoras-operator-startup-boost-marker-hook" "usernames" ($bound | uniq) "hook" true) }}
+{{- end }}
+{{- define "thoras.startupBoostMarkerPolicy" }}
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: {{ .name }}
+  annotations:
+  {{- if .hook }}
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-10"
+    helm.sh/hook-delete-policy: before-hook-creation
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+  {{- else }}
+    thoras.ai/operator-username: {{ first .usernames | quote }}
+  {{- end }}
+  labels:
+    {{- include "thoras.resourceLabels" (dict "root" .root "component" .root.Values.thorasOperator.labels) | nindent 4 }}
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+    - apiGroups:
+      - ""
+      apiVersions:
+      - v1
+      operations:
+      - UPDATE
+      resources:
+      - pods
+      - pods/status
+  matchConditions:
+  - name: operator-service-account
+    expression: {{ printf "request.userInfo.username in %s" (.usernames | toJson) | quote }}
+  variables:
+  - name: marker
+    expression: "'thoras.ai/startup-boost'"
+  - name: oldAnnotations
+    expression: oldObject.metadata.?annotations.orValue({})
+  - name: newAnnotations
+    expression: object.metadata.?annotations.orValue({})
+  validations:
+  - expression: object.spec == oldObject.spec
+    message: the operator may change only the thoras.ai/startup-boost annotation of a pod, not its spec
+    reason: Forbidden
+  - expression: >-
+      object.metadata.?labels.orValue({}) == oldObject.metadata.?labels.orValue({}) &&
+      object.metadata.?finalizers.orValue([]) == oldObject.metadata.?finalizers.orValue([]) &&
+      object.metadata.?ownerReferences.orValue([]) == oldObject.metadata.?ownerReferences.orValue([])
+    message: the operator may change only the thoras.ai/startup-boost annotation of a pod, not its labels, finalizers or owners
+    reason: Forbidden
+  - expression: >-
+      variables.newAnnotations.all(k, k == variables.marker || (k in variables.oldAnnotations && variables.oldAnnotations[k] == variables.newAnnotations[k])) &&
+      variables.oldAnnotations.all(k, k == variables.marker || k in variables.newAnnotations)
+    message: the operator may change only the thoras.ai/startup-boost annotation of a pod
+    reason: Forbidden
+  - expression: "!(variables.marker in variables.newAnnotations) || variables.marker in variables.oldAnnotations"
+    message: the operator may not add the thoras.ai/startup-boost annotation to a pod
+    reason: Forbidden
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: {{ .name }}
+  {{- if .hook }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-9"
+    helm.sh/hook-delete-policy: before-hook-creation
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+  {{- end }}
+  labels:
+    {{- include "thoras.resourceLabels" (dict "root" .root "component" .root.Values.thorasOperator.labels) | nindent 4 }}
+spec:
+  policyName: {{ .name }}
+  validationActions:
+  - Deny
+{{- end }}
