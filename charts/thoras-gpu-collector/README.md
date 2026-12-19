@@ -87,7 +87,7 @@ kubectl -n thoras-gpu-collector delete secret thoras-gpu-collector
 
 | Key | Default | Description |
 | --- | --- | --- |
-| `thorasVersion` | `"4.141.0"` | Platform release of the worker image |
+| `thorasVersion` | `"4.143.0"` | Platform release of the worker image |
 | `cluster.name` | `""` | Cluster name passed to the GPU worker |
 | `imageCredentials.registry` | `"us-east4-docker.pkg.dev/thoras-registry/platform"` | Image registry |
 | `imageCredentials.username` | `"_json_key_base64"` | Registry user |

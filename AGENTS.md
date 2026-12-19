@@ -159,7 +159,7 @@ added them.
 | --- | --- | --- |
 | `thoras` | `charts/thoras/Chart.yaml` | `thorasVersion` in `charts/thoras/values.yaml` |
 | `thoras-console` | `charts/thoras-console/Chart.yaml` | `consoleVersion` in `charts/thoras-console/values.yaml` (the dashboard tag follows it unless `consoleDashboard.imageTag` is set) |
-| `thoras-gpu-collector` | `charts/thoras-gpu-collector/Chart.yaml` | `thorasVersion` in `charts/thoras-gpu-collector/values.yaml`; `release.yml` doesn't list it yet |
+| `thoras-gpu-collector` | `charts/thoras-gpu-collector/Chart.yaml` | `thorasVersion` in `charts/thoras-gpu-collector/values.yaml` |
 
 - App versions are platform release tags such as `4.131.1`, never chart
   versions.
@@ -174,6 +174,10 @@ added them.
   `thorasVersion`, the release stops unless that platform release succeeded.
   It lists the charts explicitly, so a new chart needs a version check and a
   `helm package` line there.
+- `thoras-gpu-collector` also releases from `main` whenever its version has no
+  `thoras-gpu-collector-<version>` tag, which is how 0.1.0 first published.
+  Every collector release checks that the platform release for its
+  `thorasVersion` succeeded, whether or not the commit changed it.
 
 ## Pull requests and commits
 

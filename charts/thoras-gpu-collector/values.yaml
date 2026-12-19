@@ -11,7 +11,7 @@
 # Platform release whose worker image runs the GPU collector. The export needs
 # a release with the GPU worker's export (SERVICE_ENABLE_GPU_EXPORT); an older
 # image collects and answers /v1/export with 404.
-thorasVersion: "4.141.0"
+thorasVersion: "4.143.0"
 
 cluster:
   # Cluster name passed to the GPU worker.
