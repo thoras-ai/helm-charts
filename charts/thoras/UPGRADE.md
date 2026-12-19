@@ -121,6 +121,32 @@ remediation, and allow enough time for the hooks with `spec.timeout: 15m`.
 Leave Helm hooks enabled. The pause-state migration hook described below runs
 before the upgrade.
 
+## CPU startup boost needs Kubernetes 1.30 from 5.23.0
+
+From chart 5.23.0, `featureFlags.enableCpuStartupBoost` grants the operator
+`patch` on pods and installs a ValidatingAdmissionPolicy that limits that patch
+to the `thoras.ai/startup-boost` annotation. ValidatingAdmissionPolicy needs
+Kubernetes 1.30 or later. With the flag on, `helm install` and `helm upgrade`
+on an older cluster fail with:
+
+```text
+featureFlags.enableCpuStartupBoost needs admissionregistration.k8s.io/v1 ValidatingAdmissionPolicy (Kubernetes 1.30 or newer) to fence the operator's pod patch
+```
+
+Set `featureFlags.enableCpuStartupBoost` to `false` to upgrade. The boost
+itself needs Kubernetes 1.33 or later.
+
+The chart installs a copy of the policy and its binding,
+`thoras-operator-startup-boost-marker-hook`, as a pre-install and pre-upgrade
+hook. Helm doesn't delete hook resources, so it stays after you turn the flag
+off or uninstall the chart. Without the operator's `patch` grant it has no
+effect. To remove it:
+
+```bash
+kubectl delete validatingadmissionpolicybinding thoras-operator-startup-boost-marker-hook
+kubectl delete validatingadmissionpolicy thoras-operator-startup-boost-marker-hook
+```
+
 ## Rolling back below grouping rules
 
 The `ClusterAIScaleGrouping` CRD ships as a chart template. Rolling back to a
