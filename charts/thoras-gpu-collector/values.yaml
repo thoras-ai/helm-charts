@@ -127,6 +127,8 @@ gpu:
     enabled: true
     # Require `Authorization: Bearer <secret>`, with the secret from the
     # gpu-export-auth-secret key of the chart's Secret (see existingSecret).
+    # With false, anything that can reach the GPU worker's metrics port can
+    # pull the export.
     authSecret: true
     service:
       # Port of the thoras-gpu-collector-export Service.
