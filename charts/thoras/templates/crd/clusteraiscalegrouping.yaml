@@ -803,10 +803,15 @@ spec:
                             x-kubernetes-int-or-string: true
                           group:
                             description: |-
-                              Shared group identifier. ASTs with the same group share pooled
-                              metric context and suggestions. Typically set via a
-                              ClusterAIScaleTemplate to group identical workloads across
-                              ephemeral namespaces.
+                              Group name for short-lived workloads. When the enableModelGroups
+                              feature flag is on, a target with a group skips per-target model
+                              training: the balanced, cost_optimized and assurance_optimized modes
+                              use a zero-shot forecasting model once the target has 60 samples, and
+                              the peak of its latest samples before that; overshoot, undershoot and
+                              percentile compute from history. Each target still forecasts from its
+                              own metrics and gets its own recommendation; nothing is shared between
+                              targets in a group. Typically set via a ClusterAIScaleTemplate for
+                              workloads in ephemeral namespaces.
                             type: string
                           metrics:
                             additionalProperties:
@@ -1062,10 +1067,15 @@ spec:
                         x-kubernetes-int-or-string: true
                       group:
                         description: |-
-                          Shared group identifier. ASTs with the same group share pooled
-                          metric context and suggestions. Typically set via a
-                          ClusterAIScaleTemplate to group identical workloads across
-                          ephemeral namespaces.
+                          Group name for short-lived workloads. When the enableModelGroups
+                          feature flag is on, a target with a group skips per-target model
+                          training: the balanced, cost_optimized and assurance_optimized modes
+                          use a zero-shot forecasting model once the target has 60 samples, and
+                          the peak of its latest samples before that; overshoot, undershoot and
+                          percentile compute from history. Each target still forecasts from its
+                          own metrics and gets its own recommendation; nothing is shared between
+                          targets in a group. Typically set via a ClusterAIScaleTemplate for
+                          workloads in ephemeral namespaces.
                         type: string
                       metrics:
                         additionalProperties:
@@ -1651,10 +1661,15 @@ spec:
                             x-kubernetes-int-or-string: true
                           group:
                             description: |-
-                              Shared group identifier. ASTs with the same group share pooled
-                              metric context and suggestions. Typically set via a
-                              ClusterAIScaleTemplate to group identical workloads across
-                              ephemeral namespaces.
+                              Group name for short-lived workloads. When the enableModelGroups
+                              feature flag is on, a target with a group skips per-target model
+                              training: the balanced, cost_optimized and assurance_optimized modes
+                              use a zero-shot forecasting model once the target has 60 samples, and
+                              the peak of its latest samples before that; overshoot, undershoot and
+                              percentile compute from history. Each target still forecasts from its
+                              own metrics and gets its own recommendation; nothing is shared between
+                              targets in a group. Typically set via a ClusterAIScaleTemplate for
+                              workloads in ephemeral namespaces.
                             type: string
                           metrics:
                             additionalProperties:
