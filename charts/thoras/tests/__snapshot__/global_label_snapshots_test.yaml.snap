@@ -83,6 +83,8 @@ Default matches snapshot:
                   value: "true"
                 - name: SERVICE_POD_ELIGIBILITY_MIN_RUNNING_TIME
                   value: 2m
+                - name: SERVICE_POD_ELIGIBILITY_MAX_WARMUP
+                  value: 2h
                 - name: SERVICE_MIN_LOOKBACK_TO_SCALE
                   value: 24h
                 - name: SERVICE_ENABLE_PROMETHEUS_METRIC_SCRAPING
@@ -2121,6 +2123,8 @@ Default matches snapshot:
                   value: 24h
                 - name: SERVICE_POD_ELIGIBILITY_MIN_RUNNING_TIME
                   value: 2m
+                - name: SERVICE_POD_ELIGIBILITY_MAX_WARMUP
+                  value: 2h
                 - name: SERVICE_ENABLE_NODE_DETAILS_COLLECTOR
                   value: "true"
                 - name: SERVICE_ENABLE_AUTOSCALER_EVENT_COLLECTOR
