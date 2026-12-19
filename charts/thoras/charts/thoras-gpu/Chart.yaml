@@ -1,0 +1,5 @@
+apiVersion: v2
+name: thoras-gpu
+description: GPU collector templates shared by the thoras and thoras-gpu-collector charts
+type: library
+version: 0.1.0

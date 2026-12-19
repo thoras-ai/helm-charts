@@ -1,0 +1,6 @@
+{{- include "thoras-gpu.workerServiceAccount" (dict "root" . "c" (include "thoras-gpu-collector.gpuLibConfig" . | fromYaml)) }}
+{{- include "thoras-gpu.workerDeployment" (dict "root" . "c" (include "thoras-gpu-collector.gpuLibConfig" . | fromYaml)) }}
+{{- include "thoras-gpu.workerService" (dict "root" . "c" (include "thoras-gpu-collector.gpuLibConfig" . | fromYaml)) }}
+{{- if and .Values.serviceMonitor.enabled .Values.thorasWorker.prometheus.enabled }}
+{{- include "thoras-gpu.workerServiceMonitor" (dict "root" . "c" (include "thoras-gpu-collector.gpuLibConfig" . | fromYaml)) }}
+{{- end }}

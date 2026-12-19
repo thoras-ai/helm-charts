@@ -1,0 +1,1 @@
+{{- include "thoras-gpu.workerRbac" (dict "root" . "c" (include "thoras-gpu-collector.gpuLibConfig" . | fromYaml)) }}
