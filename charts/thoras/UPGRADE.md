@@ -123,11 +123,12 @@ before the upgrade.
 
 ## CPU startup boost needs Kubernetes 1.30 from 5.23.0
 
-From chart 5.23.0, `featureFlags.enableCpuStartupBoost` grants the operator
-`patch` on pods and installs a ValidatingAdmissionPolicy that limits that patch
-to the `thoras.ai/startup-boost` annotation. ValidatingAdmissionPolicy needs
-Kubernetes 1.30 or later. With the flag on, `helm install` and `helm upgrade`
-on an older cluster fail with:
+From chart 5.23.0, `featureFlags.enableCpuStartupBoost`, which turns on the
+preview CPU startup boost, grants the operator `patch` on pods and installs a
+ValidatingAdmissionPolicy that limits that patch to the
+`thoras.ai/startup-boost` annotation. ValidatingAdmissionPolicy needs Kubernetes
+1.30 or later. With the flag on, `helm install` and `helm upgrade` on an older
+cluster fail with:
 
 ```text
 featureFlags.enableCpuStartupBoost needs admissionregistration.k8s.io/v1 ValidatingAdmissionPolicy (Kubernetes 1.30 or newer) to fence the operator's pod patch
