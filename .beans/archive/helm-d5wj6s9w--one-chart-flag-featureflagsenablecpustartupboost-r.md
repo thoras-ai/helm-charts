@@ -1,8 +1,9 @@
 ---
 # helm-d5wj6s9w
 title: One chart flag, featureFlags.enableCpuStartupBoost, rendered only when true
-status: accepted
+status: superseded
 type: decision
+priority: normal
 tags:
     - startup-boost
     - feature-flag
@@ -11,7 +12,7 @@ refs:
     - linear:THO-622
     - code:charts/thoras/values.yaml
 created_at: 2026-12-17T04:51:02Z
-updated_at: 2026-12-17T04:51:02Z
+updated_at: 2026-12-19T03:09:03Z
 ---
 
 ## Context
