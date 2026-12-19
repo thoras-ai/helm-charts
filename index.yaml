@@ -2,6 +2,19 @@ apiVersion: v1
 entries:
   thoras:
   - apiVersion: v2
+    created: "2026-12-19T03:03:09.495552137Z"
+    dependencies:
+    - name: thoras-gpu
+      repository: ""
+      version: 0.1.0
+    description: Helm chart to install the Thoras platform
+    digest: f36c28c709fd06669fb0fd3de52e7efc5d8e2e395f3f42dba9d3e6ceba444978
+    name: thoras
+    type: application
+    urls:
+    - https://github.com/thoras-ai/helm-charts/releases/download/thoras-5.23.0/thoras-5.23.0.tgz
+    version: 5.23.0
+  - apiVersion: v2
     created: "2026-12-18T19:02:37.497874182Z"
     description: Helm chart to install the Thoras platform
     digest: bcbd644ddddc0742f6c83e3448c2a229003b816db93c78004d6f8eaf343a233b
@@ -2928,6 +2941,15 @@ entries:
     version: 2.0.0
   thoras-console:
   - apiVersion: v2
+    created: "2026-12-19T03:03:09.689237766Z"
+    description: Helm chart to install the Thoras console
+    digest: bba38620adf0e76049805e44058d51db15cf1e551a12a1ae1a220228ed0bfbbc
+    name: thoras-console
+    type: application
+    urls:
+    - https://github.com/thoras-ai/helm-charts/releases/download/thoras-console-1.2.9/thoras-console-1.2.9.tgz
+    version: 1.2.9
+  - apiVersion: v2
     created: "2026-12-18T19:02:37.711869197Z"
     description: Helm chart to install the Thoras console
     digest: 642729b639e7394ad1b3057c32a69e872b4ca6ff56facf279e69f1c2a272825f
@@ -3026,4 +3048,4 @@ entries:
     urls:
     - https://github.com/thoras-ai/helm-charts/releases/download/thoras-console-1.0.0/thoras-console-1.0.0.tgz
     version: 1.0.0
-generated: "2026-12-18T19:02:37.712288783Z"
+generated: "2026-12-19T03:03:09.689897551Z"
