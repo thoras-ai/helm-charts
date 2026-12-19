@@ -1177,7 +1177,7 @@ Default matches snapshot:
       template:
         metadata:
           annotations:
-            checksum/config: f7433f39161dd7d5814ffc9d9d9a254041cbd5fefefb445e38bc8a0f3cb314fc
+            checksum/config: bb8b376dbdd823cf382768cc20013646bec096519d2b09af799988ce345a5a13
           labels:
             app: thoras-dashboard
             app.kubernetes.io/name: thoras
