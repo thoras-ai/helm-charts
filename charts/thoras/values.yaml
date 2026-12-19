@@ -124,7 +124,7 @@ featureFlags:
   # requests as spec requests, and the operator raises their memory after OOM
   # kills. Off, rules have no effect.
   enableGrouping: false
-  # Preview, for CPU startup boost (vertical.startup_boost on AIScaleTargets).
+  # CPU startup boost (vertical.startup_boost on AIScaleTargets).
   # When enabled, sets SERVICE_CPU_STARTUP_BOOST_ENABLED on the operator and
   # worker, grants the operator patch on pods to remove the
   # thoras.ai/startup-boost marker when a boost ends, and installs the
