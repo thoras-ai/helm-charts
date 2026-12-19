@@ -89,6 +89,11 @@ featureFlags:
   # the dashboard shows a Recommendations tab. Cards need the worker to watch
   # all namespaces.
   enableNodeRecommendationsPreview: false
+  # Preview. With gpu.enabled, the dashboard shows GPU Pools: NodePools with
+  # GPU capacity, NodeClaim acquisition, shortfalls, idle GPU-hours and per-model
+  # traffic against GPU activity, read from the GPU database. Without
+  # gpu.enabled it does nothing.
+  enableGpuPoolsPreview: false
   thorasManageThoras:
     enabled: true
     # Recommendation Mode by default

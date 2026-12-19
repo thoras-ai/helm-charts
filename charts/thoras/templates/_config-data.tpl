@@ -172,6 +172,12 @@ is kept: it omits the attribute.
         ~*^POST/v1/node-recommendations/[^/]+/restore(\?|$)                       1;
         {{- end }}
         {{- end }}
+        {{- if and .Values.featureFlags.enableGpuPoolsPreview (.Values.gpu | default dict).enabled }}
+        ~*^GET/v1/gpu/status(\?|$)                                               1;
+        ~*^GET/v1/gpu/pools(\?|$)                                                1;
+        ~*^GET/v1/gpu/pools/[^/]+(\?|$)                                          1;
+        ~*^GET/v1/gpu/models/[^/]+/[^/]+(\?|$)                                   1;
+        {{- end }}
         {{- if .Values.featureFlags.enableCostAlerts }}
         ~*^GET/v1/cost-alerts(\?|$)                                               1;
         {{- if not .Values.thorasDashboard.read_only }}
@@ -270,6 +276,7 @@ is kept: it omits the attribute.
             {{- $extras := deepCopy (.Values.thorasDashboard.extras | default dict) -}}
             {{- $_ := include "thoras.aliasBilledCostExtra" $extras -}}
             {{- $enableUpdateScaleModeApi := .Values.featureFlags.enableUpdateScaleModeApi -}}
+            {{- $enableGpuPoolsPreview := and .Values.featureFlags.enableGpuPoolsPreview (.Values.gpu | default dict).enabled | default false -}}
             {{- if .Values.thorasDashboard.read_only -}}
               {{- $_ := set $extras "disable_onboarding" true -}}
               {{- $_ := set $extras "enable_scaling_pause" false -}}
@@ -277,7 +284,7 @@ is kept: it omits the attribute.
               {{- $_ := set $extras "node_recommendations_edit" false -}}
               {{- $enableUpdateScaleModeApi = false -}}
             {{- end }}
-            return 200 '{ "api_base_url": "", "version": "{{ .Chart.Version }}", "platformVersion": "{{ .Values.thorasVersion }}", "featureFlags": {"ignoreNewPods": {{ .Values.thorasForecast.ignoreNewPods }}, "enableUpdateScaleModeApi": {{ $enableUpdateScaleModeApi }}, "enablePodLogStreaming": {{ .Values.featureFlags.enablePodLogStreaming | default false }}, "enableAutonomousReadiness": {{ .Values.featureFlags.enableAutonomousReadiness | default false }}, "enableIdleSpend": {{ .Values.featureFlags.enableIdleSpend | default false }}, "enableCostAlerts": {{ .Values.featureFlags.enableCostAlerts | default false }}, "enableNodeRecommendationsPreview": {{ .Values.featureFlags.enableNodeRecommendationsPreview | default false }}}, "extra": {{ toJson $extras }} }';
+            return 200 '{ "api_base_url": "", "version": "{{ .Chart.Version }}", "platformVersion": "{{ .Values.thorasVersion }}", "featureFlags": {"ignoreNewPods": {{ .Values.thorasForecast.ignoreNewPods }}, "enableUpdateScaleModeApi": {{ $enableUpdateScaleModeApi }}, "enablePodLogStreaming": {{ .Values.featureFlags.enablePodLogStreaming | default false }}, "enableAutonomousReadiness": {{ .Values.featureFlags.enableAutonomousReadiness | default false }}, "enableIdleSpend": {{ .Values.featureFlags.enableIdleSpend | default false }}, "enableCostAlerts": {{ .Values.featureFlags.enableCostAlerts | default false }}, "enableNodeRecommendationsPreview": {{ .Values.featureFlags.enableNodeRecommendationsPreview | default false }}, "enableGpuPoolsPreview": {{ $enableGpuPoolsPreview }}}, "extra": {{ toJson $extras }} }';
         }
 
         location / {
