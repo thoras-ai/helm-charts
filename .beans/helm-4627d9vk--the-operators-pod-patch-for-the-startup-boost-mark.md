@@ -28,10 +28,10 @@ updated_at: 2026-12-18T21:27:45Z
 - It matches pod UPDATEs (patches arrive as updates) on the main resource and `pods/status`, and only requests from the operator's service account, matched by username. `pods/status` is included because the operator's existing `*/status` grant reaches it and the pod status strategy keeps metadata changes; the operator never writes pod status. The validations check metadata and spec only, not pod status. `pods/resize` is not matched. Decided 2026-12-18.
 - It refuses a patch that changes the pod spec, labels, finalizers, owner references, or any annotation except the marker.
 - It also refuses adding the marker to a pod without one, so the operator's patch right cannot mark an unmarked pod.
-- It allows any change to an existing marker's value. The undo needs that: in a pod whose containers' boosts end at different times, it clears the finished containers' entries and writes the remaining JSON back (`clearMarker` in the operator; platform bean plat-hx534zjq and its tests "undoes each container at its own time" and "clears an ended entry in a pass of its own, without resizing").
-- A rewritten value stays within the marker's bound in platform bean plat-zjw9z3lq: the marker is an untrusted hint that never sets a resize target, so a rewrite can at most delay CPU correction until the undo runs or lower CPU to Thoras's own plan, never below `lowerbound`, and never restarts a container.
+- It allows any change to an existing marker's value. The undo needs that: in a pod whose containers' boosts end at different times, it clears the finished containers' entries and writes the remaining JSON back.
+- A rewritten value stays within the marker's bound: the marker is an untrusted hint that never sets a resize target, so a rewrite can at most delay CPU correction until the undo runs or lower CPU to Thoras's own plan, never below `lowerbound`, and never restarts a container.
 - `failurePolicy: Fail` and `validationActions: [Deny]`. Each validation answers `Forbidden`, which the operator handles as it does a missing grant: it leaves the marker and goes on with the pass. An `Invalid` answer would fail the pass and requeue it with backoff, for example when another admission webhook changes the pod in the same update.
-- With the flag on, the render fails with a message naming Kubernetes 1.30 unless `.Capabilities.APIVersions` lists `admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy` or `.Capabilities.KubeVersion` is 1.30 or newer. `helm template` without cluster API versions lists no kinds, so the version check keeps offline and GitOps renders working with Helm 3.15 or newer, whose default version is 1.30 or later (older Helm needs `--kube-version`); a live cluster before 1.30 lists no such kind and reports its own version. Decided 2026-12-18.
+- With the flag on, the render fails with a message naming Kubernetes 1.30 unless `.Capabilities.APIVersions` lists `admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy` or `.Capabilities.KubeVersion` is 1.30 or newer. `helm template` without cluster API versions lists no kinds, so the version check keeps offline and GitOps renders working with Helm 3.15 or newer, whose default version is 1.30 or later, except Helm 4.0.0, which defaults to 1.20 (older Helm and 4.0.0 need `--kube-version`); a live cluster before 1.30 lists no such kind and reports its own version. Decided 2026-12-18.
 
 ## Options considered
 
@@ -45,6 +45,7 @@ updated_at: 2026-12-18T21:27:45Z
 
 - Turning the flag off removes the grant and the policy together; the operator then leaves markers in place, which the platform treats as inert.
 - Helm does not order ValidatingAdmissionPolicy before RBAC, so when the flag is turned on the grant can be active for a few seconds before the policy is.
+- An upgrade that turns the flag on and fails after the role is applied but before the policy and binding are leaves the grant unfenced until a retried upgrade applies them or the flag is turned off. Helm does not roll back applied resources without `--atomic` (`--rollback-on-failure` in Helm 4).
 - A renamed operator service account (`thorasOperator.serviceAccount.name`) is matched by the policy.
 
 ## Provenance
