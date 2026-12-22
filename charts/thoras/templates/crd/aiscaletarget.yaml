@@ -1328,7 +1328,9 @@ spec:
                                 mode. Ending a boost never raises CPU and never evicts or restarts the pod;
                                 when the target is not lower, the CPU is left to ordinary sizing. A pod
                                 still not Ready 2h after creation has its boost ended then. The boosted
-                                request never exceeds the container's cpu upperbound.
+                                request never exceeds the container's cpu upperbound; under type auto it
+                                never exceeds 4 cores instead, and the boost ends once the container's CPU
+                                has settled after Ready, 30 minutes after Ready at the latest.
                               properties:
                                 duration_seconds:
                                   description: |-
@@ -1365,16 +1367,19 @@ spec:
                                   enum:
                                   - factor
                                   - quantity
+                                  - auto
                                   type: string
                               required:
                               - type
                               type: object
                               x-kubernetes-validations:
                               - message: type factor requires factor and no quantity;
-                                  type quantity requires quantity and no factor
-                                rule: 'self.type == ''factor'' ? (has(self.factor)
-                                  && !has(self.quantity)) : (has(self.quantity) &&
-                                  !has(self.factor))'
+                                  type quantity requires quantity and no factor; type
+                                  auto takes no factor, quantity or duration_seconds
+                                rule: 'self.type == ''auto'' ? (!has(self.factor)
+                                  && !has(self.quantity) && !has(self.duration_seconds))
+                                  : (self.type == ''factor'' ? (has(self.factor) &&
+                                  !has(self.quantity)) : (has(self.quantity) && !has(self.factor)))'
                           required:
                           - cpu
                           type: object
@@ -1735,7 +1740,9 @@ spec:
                           mode. Ending a boost never raises CPU and never evicts or restarts the pod;
                           when the target is not lower, the CPU is left to ordinary sizing. A pod
                           still not Ready 2h after creation has its boost ended then. The boosted
-                          request never exceeds the container's cpu upperbound.
+                          request never exceeds the container's cpu upperbound; under type auto it
+                          never exceeds 4 cores instead, and the boost ends once the container's CPU
+                          has settled after Ready, 30 minutes after Ready at the latest.
                         properties:
                           duration_seconds:
                             description: |-
@@ -1772,15 +1779,19 @@ spec:
                             enum:
                             - factor
                             - quantity
+                            - auto
                             type: string
                         required:
                         - type
                         type: object
                         x-kubernetes-validations:
                         - message: type factor requires factor and no quantity; type
-                            quantity requires quantity and no factor
-                          rule: 'self.type == ''factor'' ? (has(self.factor) && !has(self.quantity))
-                            : (has(self.quantity) && !has(self.factor))'
+                            quantity requires quantity and no factor; type auto takes
+                            no factor, quantity or duration_seconds
+                          rule: 'self.type == ''auto'' ? (!has(self.factor) && !has(self.quantity)
+                            && !has(self.duration_seconds)) : (self.type == ''factor''
+                            ? (has(self.factor) && !has(self.quantity)) : (has(self.quantity)
+                            && !has(self.factor)))'
                     required:
                     - cpu
                     type: object
@@ -2387,6 +2398,51 @@ spec:
                 - type: string
                 pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
                 x-kubernetes-int-or-string: true
+              startupBoost:
+                description: |-
+                  StartupBoost holds the startup CPU learned for the containers whose
+                  startup_boost is type auto. Nil until a value is learned.
+                properties:
+                  containers:
+                    items:
+                      description: |-
+                        LearnedStartupBoost is the startup CPU learned for one container from its
+                        recorded starts.
+                      properties:
+                        capped:
+                          description: |-
+                            Capped reports that a recent start used nearly all of its CPU limit, so
+                            CPU was raised above what the starts measured.
+                          type: boolean
+                        computedAt:
+                          format: date-time
+                          type: string
+                        cpu:
+                          anyOf:
+                          - type: integer
+                          - type: string
+                          description: CPU is the CPU request the container is boosted
+                            to while it starts.
+                          pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
+                          x-kubernetes-int-or-string: true
+                        name:
+                          type: string
+                        starts:
+                          description: Starts is the number of recorded starts CPU
+                            was computed from.
+                          format: int32
+                          type: integer
+                      required:
+                      - computedAt
+                      - cpu
+                      - name
+                      - starts
+                      type: object
+                    type: array
+                    x-kubernetes-list-map-keys:
+                    - name
+                    x-kubernetes-list-type: map
+                type: object
               thorasSuggestedReplicas:
                 anyOf:
                 - type: integer
