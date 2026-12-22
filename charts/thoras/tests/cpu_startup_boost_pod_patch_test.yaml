@@ -408,12 +408,12 @@ tests:
       - equal:
           path: spec.validations[0].expression
           value: object.spec == oldObject.spec
-      - matchRegex:
+      - equal:
           path: spec.validations[1].expression
-          pattern: labels.*finalizers.*ownerReferences
-      - matchRegex:
+          value: object.metadata.?labels.orValue({}) == oldObject.metadata.?labels.orValue({}) && object.metadata.?finalizers.orValue([]) == oldObject.metadata.?finalizers.orValue([]) && object.metadata.?ownerReferences.orValue([]) == oldObject.metadata.?ownerReferences.orValue([])
+      - equal:
           path: spec.validations[2].expression
-          pattern: newAnnotations\.all\(k, k == variables\.marker \|\| \(k in variables\.oldAnnotations && variables\.oldAnnotations\[k\] == variables\.newAnnotations\[k\]\)\) && variables\.oldAnnotations\.all\(k, k == variables\.marker \|\| k in variables\.newAnnotations\)
+          value: variables.newAnnotations.all(k, k == variables.marker || (k in variables.oldAnnotations && variables.oldAnnotations[k] == variables.newAnnotations[k])) && variables.oldAnnotations.all(k, k == variables.marker || k in variables.newAnnotations)
 
   - it: Lets the operator add the marker to a pod without one
     template: operator/startup-boost-admission-policy.yaml

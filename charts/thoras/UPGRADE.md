@@ -141,7 +141,9 @@ The chart installs a copy of the policy and its binding,
 `thoras-operator-startup-boost-marker-hook`, as a pre-install and pre-upgrade
 hook. Helm doesn't delete hook resources, so it stays after you turn the flag
 off or uninstall the chart. Without the operator's `patch` grant it has no
-effect. To remove it:
+effect. A pod patch must pass both copies, so after an upgrade that skips hooks
+the hook copy still holds the previous chart's rules: remove it then too. To
+remove it:
 
 ```bash
 kubectl delete validatingadmissionpolicybinding thoras-operator-startup-boost-marker-hook

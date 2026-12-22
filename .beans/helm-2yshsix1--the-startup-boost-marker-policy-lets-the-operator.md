@@ -9,6 +9,7 @@ decided_at: 2026-12-22
 refs:
     - linear:THO-849
     - bean:helm-4627d9vk
+    - bean:helm-i9f4flav
     - code:charts/thoras/templates/operator/startup-boost-admission-policy.yaml
     - code:charts/thoras/tests/cpu_startup_boost_pod_patch_test.yaml
 created_at: 2026-12-22T05:54:10Z
@@ -42,7 +43,9 @@ updated_at: 2026-12-22T05:54:10Z
 
 - The operator's service account can mark any pod it can patch. A marker changes no resources by itself. It makes the operator's boost undo treat the pod as boosted, which can lower the pod's CPU to Thoras's own plan, never below `lowerbound`, and exempts the pod from parts of sizing until the undo clears it.
 - The marker's bound in helm-4627d9vk is unchanged: it is an untrusted hint that never sets a resize target.
-- Charts 5.23.0 and 5.24.0 refuse the add, so the in-place boost needs the first chart release that carries this change.
+- A pod patch must pass both copies. An upgrade that skips hooks leaves the hook copy with the earlier chart's refusal, and the add stays Forbidden until that copy is deleted or a later upgrade runs its hooks.
+- "The grant exists only to remove the boost's marker" in helm-i9f4flav no longer holds: the grant also adds it. Its rejection of a second flag stands.
+- Charts 5.23.0 through 5.24.0 refuse the add, so the in-place boost needs the first chart release that carries this change.
 
 ## Provenance
 
