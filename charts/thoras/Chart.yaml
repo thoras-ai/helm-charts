@@ -14,7 +14,7 @@ type: application
 
 # This is the chart version, following Semantic Versioning (https://semver.org/).
 # Merging a change to it starts a chart release, so change it only in a release PR.
-version: 5.24.0
+version: 5.25.0
 
 # The GPU collector templates, shared with the thoras-gpu-collector chart. Kept
 # unpacked in charts/ so the chart renders from a git checkout of this directory
