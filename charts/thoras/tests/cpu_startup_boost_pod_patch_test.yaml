@@ -1,4 +1,4 @@
-suite: CPU startup boost marker removal
+suite: CPU startup boost marker patch
 templates:
   - operator/rbac.yaml
   - operator/startup-boost-admission-policy.yaml
@@ -395,3 +395,34 @@ tests:
     asserts:
       - matchSnapshot:
           path: spec
+
+  - it: Refuses a change to a pod's spec, labels, finalizers, owners or other annotations in both copies
+    template: operator/startup-boost-admission-policy.yaml
+    set:
+      featureFlags.enableCpuStartupBoost: true
+    documentSelector: {path: kind, value: ValidatingAdmissionPolicy, matchMany: true}
+    asserts:
+      - lengthEqual:
+          path: spec.validations
+          count: 3
+      - equal:
+          path: spec.validations[0].expression
+          value: object.spec == oldObject.spec
+      - equal:
+          path: spec.validations[1].expression
+          value: object.metadata.?labels.orValue({}) == oldObject.metadata.?labels.orValue({}) && object.metadata.?finalizers.orValue([]) == oldObject.metadata.?finalizers.orValue([]) && object.metadata.?ownerReferences.orValue([]) == oldObject.metadata.?ownerReferences.orValue([])
+      - equal:
+          path: spec.validations[2].expression
+          value: variables.newAnnotations.all(k, k == variables.marker || (k in variables.oldAnnotations && variables.oldAnnotations[k] == variables.newAnnotations[k])) && variables.oldAnnotations.all(k, k == variables.marker || k in variables.newAnnotations)
+
+  - it: Lets the operator add the marker to a pod without one
+    template: operator/startup-boost-admission-policy.yaml
+    set:
+      featureFlags.enableCpuStartupBoost: true
+    documentSelector: {path: kind, value: ValidatingAdmissionPolicy, matchMany: true}
+    asserts:
+      - notContains:
+          path: spec.validations
+          content:
+            message: the operator may not add the thoras.ai/startup-boost annotation to a pod
+          any: true
