@@ -9,9 +9,6 @@ Gives both copies the same validations:
     - expression: variables.newAnnotations.all(k, k == variables.marker || (k in variables.oldAnnotations && variables.oldAnnotations[k] == variables.newAnnotations[k])) && variables.oldAnnotations.all(k, k == variables.marker || k in variables.newAnnotations)
       message: the operator may change only the thoras.ai/startup-boost annotation of a pod
       reason: Forbidden
-    - expression: '!(variables.marker in variables.newAnnotations) || variables.marker in variables.oldAnnotations'
-      message: the operator may not add the thoras.ai/startup-boost annotation to a pod
-      reason: Forbidden
   2: |
     - expression: object.spec == oldObject.spec
       message: the operator may change only the thoras.ai/startup-boost annotation of a pod, not its spec
@@ -21,9 +18,6 @@ Gives both copies the same validations:
       reason: Forbidden
     - expression: variables.newAnnotations.all(k, k == variables.marker || (k in variables.oldAnnotations && variables.oldAnnotations[k] == variables.newAnnotations[k])) && variables.oldAnnotations.all(k, k == variables.marker || k in variables.newAnnotations)
       message: the operator may change only the thoras.ai/startup-boost annotation of a pod
-      reason: Forbidden
-    - expression: '!(variables.marker in variables.newAnnotations) || variables.marker in variables.oldAnnotations'
-      message: the operator may not add the thoras.ai/startup-boost annotation to a pod
       reason: Forbidden
 Refuses every other change in the operator's pod patches:
   1: |
@@ -51,9 +45,6 @@ Refuses every other change in the operator's pod patches:
         reason: Forbidden
       - expression: variables.newAnnotations.all(k, k == variables.marker || (k in variables.oldAnnotations && variables.oldAnnotations[k] == variables.newAnnotations[k])) && variables.oldAnnotations.all(k, k == variables.marker || k in variables.newAnnotations)
         message: the operator may change only the thoras.ai/startup-boost annotation of a pod
-        reason: Forbidden
-      - expression: '!(variables.marker in variables.newAnnotations) || variables.marker in variables.oldAnnotations'
-        message: the operator may not add the thoras.ai/startup-boost annotation to a pod
         reason: Forbidden
     variables:
       - expression: '''thoras.ai/startup-boost'''

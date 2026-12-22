@@ -42,7 +42,8 @@ rules:
   verbs:
   - patch
 {{- if .Values.featureFlags.enableCpuStartupBoost }}
-# Removes the thoras.ai/startup-boost marker when a boost ends. The
+# Removes the thoras.ai/startup-boost marker when a boost ends, and adds it
+# before boosting a starting pod in place. The
 # thoras-operator-startup-boost-marker ValidatingAdmissionPolicy limits these
 # patches to that annotation.
 - apiGroups:

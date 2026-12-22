@@ -3,13 +3,14 @@
 {{- if not (or (.Capabilities.APIVersions.Has "admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy") (semverCompare ">=1.30-0" .Capabilities.KubeVersion.Version)) }}
 {{- fail "featureFlags.enableCpuStartupBoost needs admissionregistration.k8s.io/v1 ValidatingAdmissionPolicy (Kubernetes 1.30 or newer) to fence the operator's pod patch" }}
 {{- end }}
-# The operator's patch on pods exists only to remove the thoras.ai/startup-boost
-# marker. RBAC cannot scope a verb to one annotation, so this policy refuses
-# any pod patch from the operator's service account that changes anything else,
-# or that adds the marker to a pod without one. It also covers pods/status,
-# which the operator's status grant reaches and which keeps metadata changes;
-# the operator never writes pod status. A refusal is Forbidden, which the
-# operator handles like a missing grant: it leaves the marker.
+# The operator's patch on pods exists only to write the thoras.ai/startup-boost
+# marker: to remove it when a boost ends, and to add it before boosting a
+# starting pod in place. RBAC cannot scope a verb to one annotation, so this
+# policy refuses any pod patch from the operator's service account that changes
+# anything else. It also covers pods/status, which the operator's status grant
+# reaches and which keeps metadata changes; the operator never writes pod
+# status. A refusal is Forbidden, which the operator handles like a missing
+# grant: it leaves the pod as it is.
 #
 # Two copies fence it. The release's own policy and binding are updated in
 # place, so an upgrade never removes them. A copy as pre-install and
@@ -94,9 +95,6 @@ spec:
       variables.newAnnotations.all(k, k == variables.marker || (k in variables.oldAnnotations && variables.oldAnnotations[k] == variables.newAnnotations[k])) &&
       variables.oldAnnotations.all(k, k == variables.marker || k in variables.newAnnotations)
     message: the operator may change only the thoras.ai/startup-boost annotation of a pod
-    reason: Forbidden
-  - expression: "!(variables.marker in variables.newAnnotations) || variables.marker in variables.oldAnnotations"
-    message: the operator may not add the thoras.ai/startup-boost annotation to a pod
     reason: Forbidden
 ---
 apiVersion: admissionregistration.k8s.io/v1
