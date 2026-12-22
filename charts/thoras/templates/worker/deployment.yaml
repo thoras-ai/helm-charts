@@ -174,9 +174,12 @@ spec:
           - name: SERVICE_ENABLE_FORECAST_QUEUE_STATS
             value: {{ not .Values.featureFlags.enableForecastQueueStats | ternary "true" "false" | quote }}
           - name: SERVICE_METRIC_COLLECTION_MAX_WORKERS
-            value: {{ .Values.thorasWorker.metricCollectionMaxWorkers | default 100 | quote }}
+            value: {{ .Values.thorasWorker.metricCollectionMaxWorkers | default 75 | quote }}
+          {{- /* Not `default`: it would replace an explicit 0, which turns the gate off. */}}
+          {{- $poolThreshold := .Values.thorasWorker.metricCollectionPoolThreshold }}
+          {{- $poolThresholdUnset := or (kindIs "invalid" $poolThreshold) (eq (toString $poolThreshold) "") }}
           - name: SERVICE_METRIC_COLLECTION_POOL_THRESHOLD
-            value: {{ .Values.thorasWorker.metricCollectionPoolThreshold | default 0 | quote }}
+            value: {{ $poolThresholdUnset | ternary "0.85" (toString $poolThreshold) | quote }}
           - name: SERVICE_FORECAST_JOB_TIMEOUT_INTERVAL
             value: {{ .Values.thorasWorker.forecastJobTimeoutInterval | quote }}
           - name: SERVICE_TRAIN_JOB_TIMEOUT_INTERVAL

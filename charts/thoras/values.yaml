@@ -781,13 +781,16 @@ thorasWorker:
   # EKS cluster name whose rows to ingest. Empty uses the cluster named by
   # costExplorerFilter when it is an aws:eks:cluster-name tag, then node labels.
   curClusterName: ""
-  # Maximum concurrent workers for the metric_collection River queue. At ~1000+
-  # ASTs, lowering this reduces DB write pressure during collection cycles.
-  metricCollectionMaxWorkers: 100
-  # Pool utilization ratio (0 < x < 1) above which metric_collection jobs wait
-  # for DB connection pool headroom before starting. 0 disables the gate.
-  # Recommended: 0.75 for clusters with ~1000+ ASTs.
-  metricCollectionPoolThreshold: 0
+  # Maximum concurrent workers for the metric_collection River queue, per worker
+  # replica. Each AST is collected once a minute, so a replica keeps every AST
+  # fresh up to roughly this many times 60 seconds divided by the collection
+  # time per AST; beyond that, metrics arrive less often. Raising it adds DB
+  # write pressure during collection cycles.
+  metricCollectionMaxWorkers: 75
+  # DB connection pool utilization ratio (0 < x < 1) above which a
+  # metric_collection job waits for pool headroom before writing, so collection
+  # yields connections to other database work. Set "0" to turn the gate off.
+  metricCollectionPoolThreshold: "0.85"
   forecastJobTimeoutInterval: "2m"
   trainJobTimeoutInterval: "10m"
   # Times a stuck or released forecast may be fast-tracked to the head of the

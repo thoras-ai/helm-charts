@@ -503,7 +503,7 @@ tests:
           path: spec.template.spec.containers[0].env
           content:
             name: SERVICE_METRIC_COLLECTION_MAX_WORKERS
-            value: "100"
+            value: "75"
 
   - it: renders overridden metricCollectionMaxWorkers
     set:
@@ -516,7 +516,60 @@ tests:
             name: SERVICE_METRIC_COLLECTION_MAX_WORKERS
             value: "50"
 
+  - it: renders metricCollectionMaxWorkers as 75 when missing from stored values
+    set:
+      thorasWorker.metricCollectionMaxWorkers: null
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SERVICE_METRIC_COLLECTION_MAX_WORKERS
+            value: "75"
+
   - it: renders default metricCollectionPoolThreshold
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SERVICE_METRIC_COLLECTION_POOL_THRESHOLD
+            value: "0.85"
+
+  - it: renders metricCollectionPoolThreshold as 0.85 when missing from stored values
+    set:
+      thorasWorker.metricCollectionPoolThreshold: null
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SERVICE_METRIC_COLLECTION_POOL_THRESHOLD
+            value: "0.85"
+
+  - it: renders metricCollectionPoolThreshold as 0.85 when set to an empty string
+    set:
+      thorasWorker:
+        metricCollectionPoolThreshold: ""
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SERVICE_METRIC_COLLECTION_POOL_THRESHOLD
+            value: "0.85"
+
+  - it: keeps the pool gate off when metricCollectionPoolThreshold is a numeric 0
+    set:
+      thorasWorker:
+        metricCollectionPoolThreshold: 0
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SERVICE_METRIC_COLLECTION_POOL_THRESHOLD
+            value: "0"
+
+  - it: keeps the pool gate off when metricCollectionPoolThreshold is the string "0"
+    set:
+      thorasWorker:
+        metricCollectionPoolThreshold: "0"
     asserts:
       - contains:
           path: spec.template.spec.containers[0].env
