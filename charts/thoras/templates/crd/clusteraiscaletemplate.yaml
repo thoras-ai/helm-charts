@@ -1451,7 +1451,9 @@ spec:
                                     mode. Ending a boost never raises CPU and never evicts or restarts the pod;
                                     when the target is not lower, the CPU is left to ordinary sizing. A pod
                                     still not Ready 2h after creation has its boost ended then. The boosted
-                                    request never exceeds the container's cpu upperbound.
+                                    request never exceeds the container's cpu upperbound; under type auto it
+                                    never exceeds 4 cores instead, and the boost ends once the container's CPU
+                                    has settled after Ready, 30 minutes after Ready at the latest.
                                   properties:
                                     duration_seconds:
                                       description: |-
@@ -1488,16 +1490,20 @@ spec:
                                       enum:
                                       - factor
                                       - quantity
+                                      - auto
                                       type: string
                                   required:
                                   - type
                                   type: object
                                   x-kubernetes-validations:
                                   - message: type factor requires factor and no quantity;
-                                      type quantity requires quantity and no factor
-                                    rule: 'self.type == ''factor'' ? (has(self.factor)
+                                      type quantity requires quantity and no factor;
+                                      type auto takes no factor, quantity or duration_seconds
+                                    rule: 'self.type == ''auto'' ? (!has(self.factor)
+                                      && !has(self.quantity) && !has(self.duration_seconds))
+                                      : (self.type == ''factor'' ? (has(self.factor)
                                       && !has(self.quantity)) : (has(self.quantity)
-                                      && !has(self.factor))'
+                                      && !has(self.factor)))'
                               required:
                               - cpu
                               type: object
@@ -1866,7 +1872,9 @@ spec:
                               mode. Ending a boost never raises CPU and never evicts or restarts the pod;
                               when the target is not lower, the CPU is left to ordinary sizing. A pod
                               still not Ready 2h after creation has its boost ended then. The boosted
-                              request never exceeds the container's cpu upperbound.
+                              request never exceeds the container's cpu upperbound; under type auto it
+                              never exceeds 4 cores instead, and the boost ends once the container's CPU
+                              has settled after Ready, 30 minutes after Ready at the latest.
                             properties:
                               duration_seconds:
                                 description: |-
@@ -1903,15 +1911,19 @@ spec:
                                 enum:
                                 - factor
                                 - quantity
+                                - auto
                                 type: string
                             required:
                             - type
                             type: object
                             x-kubernetes-validations:
                             - message: type factor requires factor and no quantity;
-                                type quantity requires quantity and no factor
-                              rule: 'self.type == ''factor'' ? (has(self.factor) &&
-                                !has(self.quantity)) : (has(self.quantity) && !has(self.factor))'
+                                type quantity requires quantity and no factor; type
+                                auto takes no factor, quantity or duration_seconds
+                              rule: 'self.type == ''auto'' ? (!has(self.factor) &&
+                                !has(self.quantity) && !has(self.duration_seconds))
+                                : (self.type == ''factor'' ? (has(self.factor) &&
+                                !has(self.quantity)) : (has(self.quantity) && !has(self.factor)))'
                         required:
                         - cpu
                         type: object
