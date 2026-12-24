@@ -1,0 +1,43 @@
+{{- $pr := .Values.prometheusRule | default dict }}
+{{- if $pr.enabled }}
+{{- $th := dict "lastSuccessAgeSeconds" 1800 }}
+{{- range $k, $v := ($pr.templates | default dict) }}
+{{- if not (kindIs "invalid" $v) }}
+{{- $_ := set $th $k $v }}
+{{- end }}
+{{- end }}
+{{- /* An unparsable value would become 0 and alert on every template. */}}
+{{- if not (regexMatch "^[0-9]+([.][0-9]+)?([eE][+]?[0-9]+)?$" (toString $th.lastSuccessAgeSeconds)) }}
+{{- fail (printf "prometheusRule.templates.lastSuccessAgeSeconds must be a number of seconds, 0 or more, got %v" $th.lastSuccessAgeSeconds) }}
+{{- end }}
+{{- $age := $th.lastSuccessAgeSeconds | float64 | int64 }}
+{{- /* The alert sets severity; template tells alert instances apart. */}}
+{{- $alertLabels := omit ($pr.alertLabels | default dict) "severity" "template" }}
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: thoras-templates
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "thoras.resourceLabels" (dict "root" . "component" .Values.thorasOperator.labels) | nindent 4 }}
+    {{- with $pr.additionalLabels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  groups:
+    - name: thoras-templates
+      rules:
+        # The metric is 0 for a template that has never reconciled
+        # successfully; "for" gives a new template time for its first pass.
+        - alert: ThorasTemplateReconcileStale
+          expr: time() - max by (template) (thoras_operator_template_last_success_timestamp_seconds) > {{ $age }}
+          for: 10m
+          labels:
+            severity: warning
+            {{- with $alertLabels }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          annotations:
+            summary: ClusterAIScaleTemplate {{ "{{" }} $labels.template {{ "}}" }} is not reconciling successfully
+            description: 'ClusterAIScaleTemplate {{ "{{" }} $labels.template {{ "}}" }} has not reconciled successfully in the last {{ $age }} seconds, or never has. New workloads it matches may have no AIScaleTarget, and changes to it may not be applied. Run kubectl describe clusteraiscaletemplate {{ "{{" }} $labels.template {{ "}}" }}: Ready=False gives the reason. If Ready is True or missing, check the thoras-operator logs.'
+{{- end }}
