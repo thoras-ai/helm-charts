@@ -249,6 +249,13 @@ tests:
     asserts:
       - notFailedTemplate: {}
 
+  - it: All templates render when prometheusRule.templates is missing from stored values
+    set:
+      prometheusRule.enabled: true
+      prometheusRule.templates: null
+    asserts:
+      - notFailedTemplate: {}
+
   - it: All templates render with grouping on when thorasOperator.grouping is missing from stored values
     set:
       featureFlags.enableGrouping: true
