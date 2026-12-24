@@ -1503,7 +1503,10 @@ prometheusRule:
   # Alert threshold for ClusterAIScaleTemplates
   templates:
     # Seconds since a template last reconciled successfully, for 10 minutes. A
-    # healthy template reconciles about every 10 minutes.
+    # healthy template reconciles about every 10 minutes; raise this if a pass
+    # takes longer than about 19 minutes. Needs Prometheus to scrape
+    # thoras_operator_template_last_success_timestamp_seconds from the operator;
+    # with an operator version that does not export it, the alert never fires.
     lastSuccessAgeSeconds: 1800
   # Grouping alert thresholds. The defaults suit a first rule in recommendation
   # mode; tighten them per rollout stage.
