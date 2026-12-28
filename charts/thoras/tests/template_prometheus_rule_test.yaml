@@ -1,0 +1,133 @@
+suite: Template PrometheusRule
+templates:
+  - operator/template-prometheus-rule.yaml
+tests:
+  - it: Should render nothing by default
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: Should render the alert with prometheusRule enabled and grouping off
+    set:
+      prometheusRule.enabled: true
+    release:
+      namespace: thoras
+    asserts:
+      - hasDocuments:
+          count: 1
+      - isKind:
+          of: PrometheusRule
+      - isAPIVersion:
+          of: monitoring.coreos.com/v1
+      - equal:
+          path: metadata.name
+          value: thoras-templates
+      - equal:
+          path: metadata.namespace
+          value: thoras
+      - lengthEqual:
+          path: spec.groups[0].rules
+          count: 1
+      - equal:
+          path: spec.groups[0].rules[0].alert
+          value: ThorasTemplateReconcileStale
+      - equal:
+          path: spec.groups[0].rules[0].expr
+          value: time() - max by (template) (thoras_operator_template_last_success_timestamp_seconds) > 1800
+      - equal:
+          path: spec.groups[0].rules[0].for
+          value: 10m
+      - equal:
+          path: spec.groups[0].rules[0].labels
+          value:
+            severity: warning
+
+  - it: Should put a set threshold into the expression and the description
+    set:
+      prometheusRule.enabled: true
+      prometheusRule.templates.lastSuccessAgeSeconds: 7200
+    asserts:
+      - matchRegex:
+          path: spec.groups[0].rules[0].expr
+          pattern: '\) > 7200$'
+      - matchRegex:
+          path: spec.groups[0].rules[0].annotations.description
+          pattern: 'in the last 7200 seconds'
+
+  - it: Should write a large threshold without an exponent
+    set:
+      prometheusRule.enabled: true
+      prometheusRule.templates.lastSuccessAgeSeconds: 2592000
+    asserts:
+      - matchRegex:
+          path: spec.groups[0].rules[0].expr
+          pattern: '\) > 2592000$'
+
+  - it: Should accept a threshold stored as a string
+    set:
+      prometheusRule.enabled: true
+      prometheusRule.templates.lastSuccessAgeSeconds: "3600.5"
+    asserts:
+      - matchRegex:
+          path: spec.groups[0].rules[0].expr
+          pattern: '\) > 3600$'
+
+  - it: Should reject a threshold with a unit
+    set:
+      prometheusRule.enabled: true
+      prometheusRule.templates.lastSuccessAgeSeconds: 30m
+    asserts:
+      - failedTemplate:
+          errorMessage: prometheusRule.templates.lastSuccessAgeSeconds must be a number of seconds, 0 or more, got 30m
+
+  - it: Should reject a negative threshold
+    set:
+      prometheusRule.enabled: true
+      prometheusRule.templates.lastSuccessAgeSeconds: -5
+    asserts:
+      - failedTemplate:
+          errorMessage: prometheusRule.templates.lastSuccessAgeSeconds must be a number of seconds, 0 or more, got -5
+
+  - it: Should keep a threshold set to 0
+    set:
+      prometheusRule.enabled: true
+      prometheusRule.templates.lastSuccessAgeSeconds: 0
+    asserts:
+      - matchRegex:
+          path: spec.groups[0].rules[0].expr
+          pattern: '\) > 0$'
+
+  - it: Should use the default threshold when stored values predate the templates block
+    set:
+      prometheusRule.enabled: true
+      prometheusRule.templates: null
+    asserts:
+      - matchRegex:
+          path: spec.groups[0].rules[0].expr
+          pattern: '\) > 1800$'
+
+  - it: Should render nothing when the prometheusRule block is missing from stored values
+    set:
+      prometheusRule: null
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: Should add additionalLabels to the PrometheusRule and alertLabels to the alert
+    set:
+      prometheusRule.enabled: true
+      prometheusRule.additionalLabels:
+        release: kube-prometheus-stack
+      prometheusRule.alertLabels:
+        team: platform
+        severity: critical
+        template: x
+    asserts:
+      - equal:
+          path: metadata.labels.release
+          value: kube-prometheus-stack
+      - equal:
+          path: spec.groups[0].rules[0].labels
+          value:
+            severity: warning
+            team: platform
