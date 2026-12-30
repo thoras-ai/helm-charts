@@ -1239,6 +1239,8 @@ thorasForecast:
   useAstMetricsSeries: true
   useForecasterComputedMetricId: true
   # Minimum lookback window required before autonomous scaling is enabled.
+  # With featureFlags.enableModelGroups on, ASTs that set model.group default to
+  # 1h, or to this value if it is lower.
   minLookbackToScale: "24h"
   worker:
     # Number of forecast-worker replicas. Leave unset to let the scaler manage
