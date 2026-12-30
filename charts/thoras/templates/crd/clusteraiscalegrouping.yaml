@@ -23,12 +23,18 @@ spec:
     - jsonPath: .spec.suspend
       name: Suspended
       type: boolean
+    - jsonPath: .status.conditions[?(@.type=="Valid")].status
+      name: Valid
+      type: string
     - jsonPath: .status.groups
       name: Groups
       type: integer
     - jsonPath: .metadata.creationTimestamp
       name: Age
       type: date
+    - jsonPath: .status.conditions[?(@.type=="Valid")].message
+      name: Error
+      type: string
     name: v1
     schema:
       openAPIV3Schema:
