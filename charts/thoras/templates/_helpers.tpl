@@ -187,6 +187,18 @@ subjects:
 {{- end -}}
 
 {{/*
+Returns "true" when rbac.namespaces scopes workload access and does not list
+the release namespace, so a component's namespaced read rules leave out its
+own namespace.
+Usage: {{ if include "thoras.releaseNamespaceUnlisted" . }}
+*/}}
+{{- define "thoras.releaseNamespaceUnlisted" -}}
+{{- if and .Values.rbac.namespaces (not (has .Release.Namespace .Values.rbac.namespaces)) -}}
+true
+{{- end -}}
+{{- end -}}
+
+{{/*
 Explicit get/list/watch rules for the resources Thoras discovers and sizes,
 in place of a blanket `apiGroups: ['*'] resources: ['*']` rule that would
 also grant read access to Secrets. Shared by the api-server, operator, and
