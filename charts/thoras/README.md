@@ -1202,7 +1202,7 @@ The following flags are considered temporary and gate access to specific behavio
 | thorasForecast.worker.pollingInterval        | Number   | 15                     | Polling interval to check for work for `thoras-forecast-workers`                                                                                       |
 | thorasForecast.worker.forecastTimeout        | Number   | 600                    | Maximum time (in seconds) spent on a single forecast by the `thoras-forecast-worker`                                                                   |
 | thorasForecast.trainingJitterMinutes         | Number   | 0                      | Random jitter (in minutes, 0-120) added to training threshold to desynchronize training jobs                                                           |
-| thorasForecast.minLookbackToScale            | Duration | 24h                    | Minimum lookback window before autonomous scaling (minimum: 3h). Supports 3h, 180m, 1h30m. ASTs with a `model.group` default to 1h instead when `featureFlags.enableModelGroups` is on |
+| thorasForecast.minLookbackToScale            | Duration | 24h                    | Default lookback window before autonomous scaling, for ASTs that set no `min_lookback_to_scale`. Supports 3h, 180m, 1h30m. With `featureFlags.enableModelGroups` on, ASTs that set `model.group` default to 1h, or to this value if it is lower |
 | thorasForecast.prometheus.host               | String   | ::                     | Address the metrics server binds to (dual-stack by default)                                                                                            |
 
 ### Thoras Operator
