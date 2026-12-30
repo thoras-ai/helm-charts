@@ -255,6 +255,19 @@ tests:
       - equal:
           path: spec.template.spec.containers[0].env[?(@.name == 'SERVICE_MIN_LOOKBACK_TO_SCALE')].value
           value: "24h"
+  - it: Should disable SERVICE_ENABLE_MODEL_GROUPS by default
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].env[?(@.name == 'SERVICE_ENABLE_MODEL_GROUPS')].value
+          value: "false"
+  - it: Should enable SERVICE_ENABLE_MODEL_GROUPS when enableModelGroups is true
+    set:
+      featureFlags:
+        enableModelGroups: true
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].env[?(@.name == 'SERVICE_ENABLE_MODEL_GROUPS')].value
+          value: "true"
   - it: Should set SERVICE_BLOB_SERVICE_API_URL by default
     asserts:
       - equal:
